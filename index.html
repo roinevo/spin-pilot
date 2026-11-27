@@ -634,8 +634,10 @@ const Sim = {
 const $ = s => document.querySelector(s);
 const K0 = '<span dir="ltr">|0⟩</span>', K1 = '<span dir="ltr">|−1⟩</span>';   // kets must stay left-to-right inside Hebrew text
 // mixed-direction fix: 'T2*', 'T2* = 2 µs' and '12 µs' must stay left-to-right inside Hebrew (checked by tools/t_bidi.py)
-const ltrFix = t => String(t).replace(/T2\*( = [\d.]+ µs)?/g, m => '<span dir="ltr">' + m + '</span>')
-  .replace(/(\d[\d.,]*) (µs|ns|MHz|kHz|GHz|µT|mT)/g, m => '<span dir="ltr">' + m + '</span>');     // "12 µs" keeps number-then-unit order
+const ltrFix = t => String(t)
+  .replace(/(?:[A-Za-zτδΩ][A-Za-z0-9*]* = )?\d[\d.,]* (?:µs|ns|MHz|kHz|GHz|µT|mT)/g, m => '<span dir="ltr">' + m + '</span>')    // "12 µs", "t = 8 µs", "T2* = 2 µs"
+  .replace(/(?:[A-Za-zτδ] = )?\d\/\([^)<]*\)/g, m => '<span dir="ltr">' + m + '</span>')                                    // "τ = 1/(2f)", "3/(2τ)"
+  .replace(/T2\*(?! =)/g, '<span dir="ltr">T2*</span>');
 function h(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = ltrFix(html); return e; }
 const fmt = (v, d) => Number(v).toFixed(d == null ? 2 : d);
 const starStr = n => '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -962,7 +964,7 @@ LEVELS.push((() => {
       this.bGo.disabled = false; this.bPi.disabled = this.bHalf.disabled = true;
       plot.items = [{ type: 'v', x: TGT, color: '#3dff8a', lw: 2 }, ...old.map(c => ({ type: 'line', data: c, color: '#3a4a66', lw: 1.2 })), { type: 'line', data: curve, color: '#5cd6ff', lw: 2 }];
     },
-    go() { if (st !== 'ready') return; st = 'prep'; this.bGo.disabled = true; Sim.visRate = 5; Sim.play([PHYS.P(PHYS.X, PI / 2)], () => { st = 'run'; Sim.t = 0; this.bPi.disabled = this.bHalf.disabled = false; View.clearTrail(); }); },
+    go() { if (st !== 'ready') return; st = 'prep'; this.bGo.disabled = true; Sim.visRate = 5; Sim.play([PHYS.P(PHYS.X, PI / 2)], () => { st = 'run'; Sim.t = 0; Sim.diagram = null; this.bPi.disabled = this.bHalf.disabled = false; View.clearTrail(); }); },
     fire(th) { if (st !== 'run' || pend > 0) return; pend = th; marks.push(Sim.t); plot.items.push({ type: 'v', x: Sim.t, color: '#ffd166', dash: [3, 3] }); Sim.drive = { phi: 0, on: true }; Snd.blip(th > 2 ? 520 : 390, 0.12, 'square', 0.06); },
     update(dt) {
       if (st === 'run') {
