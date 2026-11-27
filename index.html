@@ -20,7 +20,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overflow:hi
 #stage{position:relative;flex:1 1 auto;min-height:0;
   background:radial-gradient(ellipse at 50% 45%,#101a2e 0%,#070b14 55%,#04060b 100%)}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#panel{flex:0 0 auto;max-height:50%;overflow-y:auto;background:linear-gradient(#0d131e,#090d15);
+#panel{flex:0 0 auto;max-height:57%;overflow-y:auto;background:linear-gradient(#0d131e,#090d15);
   border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));}
 @media (min-width:860px){
   #app{flex-direction:row}
@@ -45,11 +45,11 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overflow:hi
 #hud-legend{bottom:8px;inset-inline-end:10px;color:var(--dim);font-size:11px;text-align:end;line-height:1.5}
 #hud-legend b{color:var(--pink)} #hud-legend i{color:#6f7fb5;font-style:normal}
 /* panel widgets */
-.goal{font-size:15px;line-height:1.45;margin:0 0 8px}
+.goal{font-size:14.5px;line-height:1.4;margin:0 0 6px}
 .goal b{color:var(--gold)}
 .sub{color:var(--dim);font-size:12.5px;line-height:1.45;margin:6px 0}
-.row{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
-.btn{flex:1;min-height:46px;border-radius:12px;border:1px solid #2a3a55;background:linear-gradient(#172238,#101829);
+.row{display:flex;gap:8px;align-items:center;margin:7px 0;flex-wrap:wrap}
+.btn{flex:1;min-height:42px;border-radius:12px;border:1px solid #2a3a55;background:linear-gradient(#172238,#101829);
   color:var(--txt);font-size:15px;font-weight:600;font-family:inherit;cursor:pointer;padding:6px 12px;touch-action:none}
 .btn:active,.btn.down{background:linear-gradient(#20406a,#162a48);border-color:var(--cyan)}
 .btn.go{border-color:#1f7a47;background:linear-gradient(#14432b,#0d2c1d);color:#c9ffe0}
@@ -63,11 +63,11 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overflow:hi
 .chip.sel{border-color:var(--gold);color:var(--gold);background:#2a210c}
 .kv{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin:4px 0}
 .kv b{color:var(--txt);direction:ltr;font-variant-numeric:tabular-nums}
-input[type=range]{width:100%;accent-color:var(--gold);height:30px;direction:ltr}
+input[type=range]{width:100%;accent-color:var(--gold);height:26px;direction:ltr;margin:0;display:block}
 .dots{display:flex;gap:6px;justify-content:center;margin:4px 0 8px;direction:ltr}
 .dots i{width:26px;height:6px;border-radius:3px;background:#1b2538}
 .dots i.cur{background:var(--gold)} .dots i.ok{background:var(--green)}
-canvas.plot{width:100%;height:150px;display:block;border-radius:10px;background:#070b13;border:1px solid var(--line)}
+canvas.plot{width:100%;height:132px;display:block;border-radius:10px;background:#070b13;border:1px solid var(--line)}
 /* overlay */
 #overlay{position:fixed;inset:0;background:#03050acc;backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center;
   z-index:10;padding:14px;overflow-y:auto}
@@ -750,6 +750,102 @@ const LEVELS = [
     learn: 'הפאזה בוחרת את <b>קו האורך</b>, משך הפולס בוחר את <b>קו הרוחב</b>. כך מגיעים בפולס אחד לכל נקודה על כדור בלוך.',
     targets: [{ phi: PI / 2, th: PI / 2, name: 'קו המשווה, בכיוון X' }, { phi: PI, th: PI / 2, name: 'קו המשווה, בכיוון Y' }, { phi: 3 * PI / 4, th: PI / 2, name: 'קו המשווה, בין X ל-Y' }, { phi: 340 * PI / 180, th: 2 * PI / 3, name: 'נקודה בחצי הדרומי' }] }),
 ];
+
+/* ---- small 2D plot helper (canvas) ---- */
+function Plot(o) {
+  const cv = h('canvas', 'plot'); if (o.h) cv.style.height = o.h + 'px';
+  const P = { cv, o, items: [], onpick: null };
+  let X, Y, geom;
+  P.draw = () => {
+    const w = cv.clientWidth, hh = cv.clientHeight; if (!w) return;
+    const r = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * r) || cv.height !== Math.round(hh * r)) { cv.width = Math.round(w * r); cv.height = Math.round(hh * r); }
+    const g = cv.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, hh); g.direction = 'ltr';
+    const L = 36, R = 10, T = 16, Bm = 22; geom = { L, R, w };
+    X = x => L + (x - o.x0) / (o.x1 - o.x0) * (w - L - R); Y = y => T + (1 - (y - o.y0) / (o.y1 - o.y0)) * (hh - T - Bm);
+    g.font = '10.5px system-ui,Arial'; g.lineWidth = 1;
+    g.strokeStyle = '#18233a'; g.fillStyle = '#7f90aa';
+    g.textAlign = 'center'; g.textBaseline = 'top';
+    for (const x of o.xt) { g.beginPath(); g.moveTo(X(x), T); g.lineTo(X(x), hh - Bm); g.stroke(); g.fillText(String(x), X(x), hh - Bm + 4); }
+    g.textAlign = 'right'; g.textBaseline = 'middle';
+    for (const y of o.yt) { g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(w - R, Y(y)); g.stroke(); g.fillText(String(y), L - 5, Y(y)); }
+    g.fillStyle = '#9fb0c8'; g.textAlign = 'right'; g.textBaseline = 'top'; g.fillText(o.xlab || '', w - R, hh - 11);
+    g.textAlign = 'left'; g.fillText(o.ylab || '', 4, 2);
+    g.save(); g.beginPath(); g.rect(L, T - 4, w - L - R, hh - T - Bm + 8); g.clip();
+    for (const it of P.items) {
+      if (it.hide) continue;
+      g.strokeStyle = g.fillStyle = it.color; g.lineWidth = it.lw || 1.6; g.setLineDash(it.dash || []);
+      if (it.type === 'curve') { const n = it.n || 240; g.beginPath(); for (let i = 0; i <= n; i++) { const x = o.x0 + (o.x1 - o.x0) * i / n, y = it.fn(x); if (i) g.lineTo(X(x), Y(y)); else g.moveTo(X(x), Y(y)); } g.stroke(); }
+      else if (it.type === 'line') { g.beginPath(); it.data.forEach((p, i) => { if (i) g.lineTo(X(p[0]), Y(p[1])); else g.moveTo(X(p[0]), Y(p[1])); }); g.stroke(); }
+      else if (it.type === 'pts') { for (const p of it.data) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), it.r || 2.6, 0, 6.2832); g.fill(); } }
+      else if (it.type === 'v') { g.beginPath(); g.moveTo(X(it.x), T - 4); g.lineTo(X(it.x), hh - Bm); g.stroke(); }
+    }
+    g.restore(); g.setLineDash([]);
+  };
+  const pick = e => { if (!P.onpick || !geom) return; const b = cv.getBoundingClientRect(); const x = o.x0 + (e.clientX - b.left - geom.L) / (b.width - geom.L - geom.R) * (o.x1 - o.x0); P.onpick(Math.max(o.x0, Math.min(o.x1, x))); };
+  let dn = false; cv.addEventListener('pointerdown', e => { dn = true; pick(e); }); cv.addEventListener('pointermove', e => { if (dn) pick(e); });
+  cv.addEventListener('pointerup', () => dn = false); cv.addEventListener('pointercancel', () => dn = false); cv.style.touchAction = 'none';
+  return P;
+}
+function slider(min, max, step, val, fn) { const s = h('input'); s.type = 'range'; s.min = min; s.max = max; s.step = step; s.value = val; s.oninput = () => fn(+s.value); return s; }
+
+/* ---- level 3: Ramsey fringes -> hidden detuning -> magnetic field ---- */
+LEVELS.push((() => {
+  const T2S = 3, TMAX = 4;
+  let delta, env, pts, guess, tau, busy, plot, sl;
+  const model = (d, t) => PHYS.brightness(0.5 * (1 - Math.exp(-(t / T2S) * (t / T2S)) * Math.cos(2 * PI * d * t)));
+  const L = {
+    id: 'ramsey', name: 'רמזי', sub: 'למדוד שדה מגנטי',
+    card: ['שדה מגנטי קטן מזיז את תדר הספין ב-δ = γ·B. על קו המשווה הספין מסתובב בקצב δ, כמו מחוג.', 'רמזי: פולס π/2, המתנה τ, שוב π/2, ולייזר. הפלואורסנציה מתנדנדת עם τ.', 'למצוא את δ מתוך התנודות, וכך למדוד את השדה.'],
+    learn: 'זמן המחזור של תנודות רמזי הוא 1/δ, והשדה הוא B = δ/γ, עם γ = 28 kHz/µT. התנודות דועכות אחרי T2*: בשלב הבא רואים למה.',
+    start() {
+      delta = Math.round((0.3 + 1.2 * Math.random()) * 1000) / 1000;
+      env = PHYS.env({ d0: delta, sig: PHYS.sigFromT2s(T2S) });
+      Sim.reset(env, 70, [0, 0, 1], true); pts = []; guess = 0.9; tau = 1; busy = false;
+      UI.meter('p0', 'סיכוי ל-' + K0 + ' (בהיר)', 'var(--pink)'); UI.meter('ph', 'פוטונים שנספרו', 'var(--red)');
+      UI.add(h('p', 'goal', '<b>למצוא את δ:</b> למדוד, ואז להתאים את העקומה הצהובה לנקודות.'));
+      plot = Plot({ x0: 0, x1: TMAX, y0: 0.64, y1: 1.06, xt: [0, 1, 2, 3, 4], yt: [0.7, 0.85, 1], xlab: 'τ (µs)', ylab: 'פלואורסנציה (בהיר = 1)' });
+      plot.items = [{ type: 'curve', fn: t => model(guess, t), color: '#ffd166', dash: [4, 3] }, { type: 'pts', data: pts, color: '#ff4d8d' }, { type: 'v', x: tau, color: '#5cd6ff66' }];
+      UI.add(plot.cv);
+      sl = slider(0, TMAX, 0.02, tau, v => { tau = v; plot.items[2].x = v; UI.set('kv-tau', fmt(v, 2) + ' µs'); });
+      plot.onpick = x => { tau = Math.round(x * 50) / 50; sl.value = tau; plot.items[2].x = tau; UI.set('kv-tau', fmt(tau, 2) + ' µs'); };
+      UI.kv('זמן המתנה τ', 'kv-tau'); UI.add(sl);
+      this.bRun = UI.btn('להריץ', '', () => this.run()); this.bScan = UI.btn('סריקה מהירה', '', () => this.scan()); UI.row(this.bRun, this.bScan);
+      UI.kv('הניחוש: δ', 'kv-d'); UI.add(slider(0.1, 2, 0.002, guess, v => this.setGuess(v)));
+      UI.kv('השדה: B = δ/γ', 'kv-b');
+      UI.row(UI.btn('לנעול ניחוש', 'go', () => this.lock()));
+      UI.add(h('p', 'sub', 'כל נקודה: ' + SHOTS.toLocaleString('en') + ' חזרות. האנסמבל על הכדור: חזרות שונות עם רעש מעט שונה (T2* = ' + T2S + ' µs).'));
+      UI.set('kv-tau', fmt(tau, 2) + ' µs'); this.setGuess(guess);
+    },
+    setGuess(v) { guess = v; UI.set('kv-d', fmt(v, 3) + ' MHz'); UI.set('kv-b', fmt(v / PHYS.GAMMA, 1) + ' µT'); },
+    lockUI(b) { busy = b; this.bRun.disabled = this.bScan.disabled = b; },
+    run() {
+      if (busy) return; this.lockUI(true); const t = tau;
+      Sim.reset(env, 70, [0, 0, 1], true); Sim.speed = Math.max(t, 0.05) / 1.3; Sim.visRate = 4;
+      Sim.play([PHYS.P(PHYS.X, PI / 2), PHYS.W(t), PHYS.P(PHYS.X, PI / 2)], () => Game.readout(SHOTS, n => {
+        pts.push([t, n / (SHOTS * PHYS.PH_PER_SHOT)]); Sim.reset(env, 70, [0, 0, 1], true); this.lockUI(false); }));
+    },
+    scan() {
+      if (busy) return; this.lockUI(true); let i = 0;
+      const step = () => { const t = i * 0.08, P0 = 0.5 * (1 - Math.exp(-(t / T2S) * (t / T2S)) * Math.cos(2 * PI * delta * t));
+        pts.push([t, PHYS.counts(P0, SHOTS, Sim.rng) / (SHOTS * PHYS.PH_PER_SHOT)]); if (i % 3 === 0) Snd.blip(500 + 500 * P0, 0.04, 'sine', 0.04);
+        if (++i <= TMAX / 0.08) Game.after(0.035, step); else this.lockUI(false); };
+      step();
+    },
+    lock() {
+      if (pts.length < 6) { UI.msg('קודם למדוד כמה נקודות', 'var(--gold)'); Snd.bad(); return; }
+      const err = Math.abs(guess - delta) / delta * 100;
+      if (err > 10) { UI.msg('העקומה עדיין לא יושבת על הנקודות', 'var(--red)'); Snd.bad(); return; }
+      Store.setBest(this.id, +err.toFixed(2), true);
+      Game.finish(err < 1.5 ? 3 : err < 4 ? 2 : 1, 'האמת: δ = ' + fmt(delta, 3) + ' MHz, כלומר B = ' + fmt(delta / PHYS.GAMMA, 1) + ' µT. טעות: ' + fmt(err, 1) + '%');
+    },
+    update() { const P0 = PHYS.p0(Sim.mean()); UI.setMeter('p0', fmt(P0, 2), P0); plot.draw(); },
+    demo() { this.scan(); Game.after(2.2, () => { this.setGuess(delta * 1.01); tau = 1.7; sl.value = tau; this.run(); }); },
+  };
+  return L;
+})());
+
+/*__LEVELS_MORE__*/
 
 /* ============================ MAIN ==================================== */
 (function main() {
