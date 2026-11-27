@@ -770,8 +770,8 @@ function Plot(o) {
     for (const x of o.xt) { g.beginPath(); g.moveTo(X(x), T); g.lineTo(X(x), hh - Bm); g.stroke(); g.fillText(String(x), X(x), hh - Bm + 4); }
     g.textAlign = 'right'; g.textBaseline = 'middle';
     for (const y of o.yt) { g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(w - R, Y(y)); g.stroke(); g.fillText(String(y), L - 5, Y(y)); }
-    g.fillStyle = '#9fb0c8'; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(o.xlab || '', (L + w - R) / 2, hh - 13);
-    g.textAlign = 'left'; g.fillText(o.ylab || '', 4, 2);
+    g.fillStyle = '#9fb0c8'; g.textAlign = 'center'; g.textBaseline = 'top'; g.direction = 'rtl'; g.fillText(o.xlab || '', (L + w - R) / 2, hh - 13);
+    g.textAlign = 'left'; g.fillText(o.ylab || '', 4, 2); g.direction = 'ltr';
     g.save(); g.beginPath(); g.rect(L, T - 4, w - L - R, hh - T - Bm + 8); g.clip();
     for (const it of P.items) {
       if (it.hide) continue;
@@ -1003,6 +1003,77 @@ LEVELS.push((() => {
     end() { Store.setBest(this.id, +(best * 100).toFixed(1)); Game.finish(this.bestSt, 'השמירה הטובה ביותר: ' + fmt(best * 100, 1) + '% · הרצות: ' + runs); },
     update() { const a = fid(SA), b = fid(SB); UI.setMeter('fa', fmt(Math.max(0, a) * 100, 0) + '%', a); UI.setMeter('fb', fmt(Math.max(0, b) * 100, 0) + '%', b); },
     demo() { block = [1, 1, 1, 1, 1, 1, 1, 1]; this.paint(); this.bestSt = 0; this.run(); },
+  };
+  return L;
+})());
+
+/* ---- level 7: listen for a hidden nuclear spin with XY8-N (AC magnetometry) ---- */
+const B0_MT = 30;                                     // bias field along the NV axis, millitesla
+const NUCLEI = [                                      // gyromagnetic ratios gamma/2pi in MHz/T
+  { key: 'H', name: '¹H', g: 42.577 }, { key: 'F', name: '¹⁹F', g: 40.078 }, { key: 'P', name: '³¹P', g: 17.235 }, { key: 'C', name: '¹³C', g: 10.708 } ];
+NUCLEI.forEach(n => n.f = n.g * B0_MT / 1000);       // Larmor frequency in MHz
+LEVELS.push((() => {
+  const X0 = 0.25, X1 = 1.8, BAC = 0.025, NPT = 150, NENS = 70;
+  let order, r, wrong, N, pts, old, mark, zoom, busy, plot, hidden, named;
+  const sig = (tau, n) => PHYS.acSignal(PHYS.piTimes(n, n * tau), n * tau, BAC, hidden.f);
+  const L = {
+    id: 'sense', name: 'האזנה לגל נסתר', sub: 'חישה קוונטית',
+    card: ['גרעין של אטום ליד ה-NV מסתובב בשדה המגנטי ויוצר שדה זעיר ומתנדנד. התדר שלו מסגיר מי הוא.', 'רצף XY8 הוא מסנן: כשהרווח בין הפולסים הוא τ = 1/(2f), ההפרעה מצטברת במקום להתבטל, והאות צונח.', 'לסרוק את τ, לסמן את השקע בלחיצה על הגרף, ולזהות את הגרעין. שלושה גרעינים מחכים.'],
+    learn: 'כשהפולסים מתהפכים בדיוק בקצב הגל, כל חצי מחזור דוחף את הספין לאותו כיוון. יותר פולסים נותנים שקע צר ועמוק יותר, כלומר רזולוציה טובה יותר בתדר. כך NV בודד מזהה גרעינים בודדים: NMR בקנה מידה של ננומטר.',
+    start() {
+      const sh = a => a.sort(() => Math.random() - 0.5), lo = sh([2, 3]), hi = sh([0, 1]);
+      order = [lo[0], hi[0], Math.random() < 0.5 ? hi[1] : lo[1]]; r = 0; wrong = 0; N = 16; busy = false; named = [];
+      UI.meter('coh', 'קוהרנטיות בסוף הרצף', 'var(--cyan)'); UI.meter('tau', 'τ בסריקה (µs)', 'var(--gold)');
+      this.goal = UI.add(h('p', 'goal')); this.dots = UI.add(h('div', 'dots', '<i></i><i></i><i></i>'));
+      plot = Plot({ x0: X0, x1: X1, y0: 0.66, y1: 1.05, xt: [], yt: [0.7, 0.85, 1], xlab: 'הרווח בין הפולסים τ, ב-µs', ylab: 'פלואורסנציה' });
+      plot.onpick = x => { mark = x; this.showMark(); }; UI.add(plot.cv);
+      UI.kv('הסימון', 'kv-m');
+      this.nch = [8, 16, 32, 64].map(n => { const c = h('button', 'chip', 'N=' + n); c.onclick = () => { if (busy) return; N = n; Snd.tick(); this.paint(); }; c._n = n; return c; });
+      const rr = UI.row(...this.nch); rr.style.direction = 'ltr';
+      this.bScan = UI.btn('סריקה', 'go', () => this.scan()); this.bZoom = UI.btn('זום לסימון', '', () => this.setZoom(!zoom)); UI.row(this.bScan, this.bZoom);
+      this.nb = NUCLEI.map((n, i) => { const c = h('button', 'chip', n.name + '<br><small style="font-weight:400;color:var(--dim)">' + fmt(n.f, 3) + '</small>'); c.style.minHeight = '46px'; c.style.lineHeight = '1.15'; c.onclick = () => this.guess(i); return c; });
+      const r2 = UI.row(...this.nb); r2.style.direction = 'ltr';
+      UI.add(h('p', 'sub', 'מי הגרעין? מתחת לכל שם: תדר לרמור ב-MHz, בשדה של ' + B0_MT + ' mT. הגרעין מקורב כאן כשדה AC קלאסי עם פאזה אקראית.'));
+      View.setView(0.62, 0.62); this.paint(); this.round();
+    },
+    paint() { this.nch.forEach(c => c.classList.toggle('sel', c._n === N)); },
+    round() {
+      hidden = NUCLEI[order[r]]; pts = []; old = []; mark = null; zoom = false; this.axis(X0, X1);
+      this.goal.innerHTML = '<b>גרעין ' + (r + 1) + '/3:</b> למצוא את השקע ולזהות.';
+      [...this.dots.children].forEach((d, i) => d.className = i < r ? 'ok' : i === r ? 'cur' : '');
+      Sim.reset(PHYS.env(), NENS, [0, -1, 0], true); Sim.hideTrail = true; Sim.ens.forEach(m => m.hue = Math.cos(m.alpha));
+      this.items(); this.showMark(); this.bZoom.textContent = 'זום לסימון';
+    },
+    items() { plot.items = [{ type: 'pts', data: old, color: '#4a3550', r: 2 }, { type: 'pts', data: pts, color: '#ff4d8d', r: 2.3 }, { type: 'v', x: mark == null ? -9 : mark, color: '#ffd166', lw: 1.5 }]; },
+    axis(a, b) { plot.o.x0 = a; plot.o.x1 = b; const t = []; for (let i = 0; i <= 4; i++) t.push(+(a + (b - a) * (i + 0.5) / 5).toFixed(2)); plot.o.xt = b - a > 1 ? [0.4, 0.6, 0.8, 1, 1.2, 1.4, 1.6, 1.8] : t; },
+    showMark() { this.items(); UI.set('kv-m', mark == null ? 'ללחוץ על השקע בגרף' : 'τ = ' + fmt(mark, 3) + ' µs  →  f = 1/(2τ) = ' + fmt(0.5 / mark, 3) + ' MHz'); },
+    setZoom(z) {
+      if (busy) return; if (z && mark == null) { UI.msg('קודם לסמן שקע בגרף', 'var(--gold)'); return; }
+      zoom = z; Snd.tick(); this.bZoom.textContent = z ? 'תצוגה מלאה' : 'זום לסימון';
+      if (z) { const a = Math.max(X0, mark - 0.1); this.axis(a, a + 0.2); } else this.axis(X0, X1);
+    },
+    scan() {
+      if (busy) return; busy = true; this.bScan.disabled = true; const n = N, a = plot.o.x0, b = plot.o.x1; let i = 0;
+      old.push(...pts); pts.length = 0; this.items();
+      const step = () => {
+        for (let k = 0; k < 2 && i <= NPT; k++, i++) {
+          const tau = a + (b - a) * i / NPT, s = sig(tau, n), times = PHYS.piTimes(n, n * tau);
+          pts.push([tau, PHYS.counts((1 + s) / 2, SHOTS, Sim.rng) / (SHOTS * PHYS.PH_PER_SHOT)]);
+          if (k === 0) { for (const m of Sim.ens) m.s = PHYS.rotz([0, -1, 0], PHYS.acPhase(times, n * tau, BAC, hidden.f, m.alpha));
+            UI.setMeter('coh', fmt(Math.max(0, s) * 100, 0) + '%', s); UI.setMeter('tau', fmt(tau, 3), (tau - a) / (b - a)); if (i % 6 === 0) Snd.blip(300 + 600 * Math.max(0, s), 0.04, 'sine', 0.035); }
+        }
+        if (i <= NPT) Game.after(0.03, step); else { busy = false; this.bScan.disabled = false; }
+      };
+      step();
+    },
+    guess(i) {
+      if (busy) return; if (mark == null) { UI.msg('קודם לסרוק ולסמן את השקע', 'var(--gold)'); Snd.bad(); return; }
+      if (NUCLEI[i] !== hidden) { wrong++; UI.msg('לא ' + NUCLEI[i].name + '. לבדוק שוב את התדר', 'var(--red)', 2); Snd.bad(); return; }
+      named.push(hidden.name); UI.msg('נכון: ' + hidden.name + ', ' + fmt(hidden.f, 3) + ' MHz', 'var(--green)', 1.8); Snd.good(); r++; busy = true;
+      Game.after(1.6, () => { busy = false; if (r >= 3) Game.finish(Math.max(1, 3 - wrong), 'זוהו: ' + named.join(', ') + ' · טעויות: ' + wrong); else this.round(); });
+    },
+    update() { plot.draw(); },
+    demo() { N = 32; this.paint(); this.scan(); Game.after(2.6, () => { mark = 0.5 / hidden.f; this.showMark(); }); },
   };
   return L;
 })());
