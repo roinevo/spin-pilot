@@ -588,7 +588,9 @@ const Sim = {
 /* ============================ UI ====================================== */
 const $ = s => document.querySelector(s);
 const K0 = '<span dir="ltr">|0⟩</span>', K1 = '<span dir="ltr">|−1⟩</span>';   // kets must stay left-to-right inside Hebrew text
-function h(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+// mixed-direction fix: 'T2*' (and 'T2* = 2 µs') must stay left-to-right inside Hebrew, otherwise the asterisk jumps to the wrong side
+const ltrFix = t => String(t).replace(/T2\*( = [\d.]+ µs)?/g, m => '<span dir="ltr">' + m + '</span>');
+function h(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = ltrFix(html); return e; }
 const fmt = (v, d) => Number(v).toFixed(d == null ? 2 : d);
 const starStr = n => '★'.repeat(n) + '☆'.repeat(3 - n);
 const UI = {
@@ -618,7 +620,7 @@ const UI = {
   setMeter(id, text, frac) { const m = this.meters[id]; if (!m) return; if (m.b.textContent !== text) m.b.textContent = text; m.i.style.width = (100 * Math.max(0, Math.min(1, frac))).toFixed(1) + '%'; },
   msg(text, color, sec) { const e = $('#hud-msg'); e.textContent = text; e.style.color = color || '#fff'; e.classList.add('on'); this.msgT = sec || 1.6; },
   tick(dt) { if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) $('#hud-msg').classList.remove('on'); } },
-  title(t, sub) { $('#lvl-title').innerHTML = t + (sub ? '<small>' + sub + '</small>' : ''); },
+  title(t, sub) { $('#lvl-title').innerHTML = ltrFix(t + (sub ? '<small>' + sub + '</small>' : '')); },
   show(card) { this.overlay.innerHTML = ''; this.overlay.appendChild(card); this.overlay.classList.add('on'); this.overlay.scrollTop = 0; },
   hide() { this.overlay.classList.remove('on'); this.overlay.innerHTML = ''; },
 };
@@ -640,13 +642,14 @@ const Game = {
       g.appendChild(b);
     });
     c.appendChild(g);
+    if (this.lvl && !this.finished) { const r = h('div', 'row'); r.appendChild(UI.btn('להמשיך בשלב ' + (this.idx + 1), '', () => { UI.hide(); this.paused = false; })); c.appendChild(r); }
     c.appendChild(h('p', 'dim', 'מרכז NV ביהלום · D = 2.87 GHz · γ = 28 GHz/T<br>אפשר לגרור את הכדור כדי לסובב את המבט.'));
     UI.show(c);
   },
   start(i) {
     if (this.lvl && this.lvl.stop) this.lvl.stop();
     this.timers = []; Snd.humStop(); this.holdBtn = null;
-    this.idx = i; const L = this.lvl = LEVELS[i]; this.paused = true;
+    this.idx = i; const L = this.lvl = LEVELS[i]; this.paused = true; this.finished = false; this.clock = 0;
     UI.clear(); View.setView(0.62, 0.30); UI.title((i + 1) + '. ' + L.name, L.sub); L.start();
     const c = h('div', 'card');
     c.appendChild(h('h2', '', '<small>שלב ' + (i + 1) + '</small>' + L.name));
@@ -657,7 +660,7 @@ const Game = {
     if (this.demo) { UI.hide(); this.paused = false; if (!this.auto && L.demo) L.demo(); }
   },
   finish(stars, line) {
-    const L = this.lvl; Store.setStars(L.id, stars); this.paused = true; if (this.auto) console.log('[play] ' + L.id + ' finished, stars=' + stars + ' :: ' + line); Snd.humStop(); Snd.win();
+    const L = this.lvl; Store.setStars(L.id, stars); this.paused = true; this.finished = true; if (this.auto) console.log('[play] ' + L.id + ' finished, stars=' + stars + ' :: ' + line); Snd.humStop(); Snd.win();
     const c = h('div', 'card');
     c.appendChild(h('h2', '', '<small>שלב ' + (this.idx + 1) + ' הושלם</small>' + L.name));
     c.appendChild(h('div', 'stars', '<b>' + '★'.repeat(stars) + '</b>' + '★'.repeat(3 - stars)));
@@ -715,8 +718,9 @@ function pilotLevel(cfg) {
       const setPhi = d => { if (st !== 'aim') return; phi = d * Math.PI / 180; if (this.sl) this.sl.value = d; if (this.chips) this.chips.forEach(c => c.classList.toggle('sel', c._d === d)); UI.set('kv-phi', d + '°'); Sim.drive = { phi, on: false }; };
       this.btn = UI.hold('להחזיק: מיקרוגל', 'big', () => this.down(), () => this.up()); UI.row(this.btn);
       UI.kv('משך הפולס', 'kv-dur');
-      if (cfg.strip) { strip = Plot({ x0: 1850, x1: 3250, y0: 0, y1: 1, xt: [[2100, 'כהה ≈ 2,100'], [3000, 'בהיר ≈ 3,000']], yt: [], xlab: 'פוטונים בכל מדידה (' + SHOTS.toLocaleString('en') + ' חזרות)', ylab: '', h: 74 }); stripPts = [];
-        strip.items = [{ type: 'v', x: 2100, color: '#6f7fb5' }, { type: 'v', x: 3000, color: '#ff4d8d' }, { type: 'pts', data: stripPts, color: '#ffd166', r: 3.2 }]; UI.add(strip.cv); }
+      if (cfg.strip) {   // every readout becomes a point: the player's own attempts trace out a Rabi oscillation
+        strip = Plot({ x0: 0, x1: 160, y0: 1900, y1: 3200, xt: [0, 25, 50, 75, 100, 125, 150], yt: [[2100, 'כהה'], [3000, 'בהיר']], xlab: 'משך הפולס, ב-ns', ylab: 'פוטונים בכל מדידה (' + SHOTS.toLocaleString('en') + ' חזרות)', h: 112 }); stripPts = [];
+        strip.items = [{ type: 'pts', data: stripPts, color: '#ffd166', r: 3.4 }]; UI.add(strip.cv); }
       UI.add(h('p', 'sub', 'תדר ראבי ' + RABI_MHZ + ' MHz: פולס π נמשך 50 ns. כאן בהילוך איטי, שנייה אחת ≈ ' + fmt(50 / 2.2, 0) + ' ns.'));
       this.setPhi = setPhi; setPhi(phi * 180 / Math.PI); this.show();
     },
@@ -728,12 +732,12 @@ function pilotLevel(cfg) {
     },
     down() { if (st !== 'aim') return; st = 'drive'; Sim.drive = { phi, on: true }; Snd.humStart(); View.clearTrail(); },
     up() {
-      if (st !== 'drive') return; st = 'judge'; Snd.humStop(); Sim.drive = { phi, on: false }; this.btn.disabled = true; tries++;
+      if (st !== 'drive') return; st = 'judge'; Snd.humStop(); const dur = ang / (2 * Math.PI) * 1000 / RABI_MHZ; Sim.drive = { phi, on: false }; this.btn.disabled = true; tries++;
       const err = PHYS.angleBetween(Sim.ens[0].s, Sim.target) * 180 / Math.PI, good = err <= 20;
       if (good) { errs.push(err); UI.msg(err <= 6 ? 'מדויק! סטייה ' + fmt(err, 0) + '°' : 'קרוב. סטייה ' + fmt(err, 0) + '°', err <= 6 ? 'var(--green)' : 'var(--gold)'); Snd.good(); }
       else { UI.msg('רחוק מהמטרה (' + fmt(err, 0) + '°). לנסות שוב', 'var(--red)'); Snd.bad(); }
       Game.after(0.7, () => Game.readout(SHOTS, n => {
-        if (strip) stripPts.push([n, 0.25 + 0.5 * Math.random()]);
+        if (strip) stripPts.push([dur, n]);
         if (good) idx++;
         if (idx >= cfg.targets.length) { const m = errs.reduce((a, b) => a + b, 0) / errs.length; Store.setBest(cfg.id, +m.toFixed(1), true);
           Game.finish(m <= 6 ? 3 : m <= 12 ? 2 : 1, 'סטייה ממוצעת: ' + fmt(m, 1) + '° · ניסיונות: ' + tries); }
@@ -759,7 +763,7 @@ const PI = Math.PI;
 const LEVELS = [
   pilotLevel({ id: 'flip', name: 'להפוך את הספין', sub: 'פולס π', strip: true,
     card: ['הספין מתחיל בצפון: המצב <b style="color:var(--pink)">' + K0 + '</b>, שזוהר תחת לייזר ירוק.', 'מיקרוגל מסובב אותו סביב ציר X. כל עוד מחזיקים את הכפתור, הספין מסתובב.', 'לשחרר בדיוק כשהחץ על העיגול הירוק.'],
-    learn: 'משך הפולס קובע את זווית הסיבוב. מצפון לדרום: <b>פולס π</b>. עד קו המשווה: <b>פולס π/2</b>. הלייזר הירוק גם קורא את הספין וגם מחזיר אותו ל-' + K0 + '.',
+    learn: 'משך הפולס קובע את זווית הסיבוב. מצפון לדרום: <b>פולס π</b>. עד קו המשווה: <b>פולס π/2</b>. הנקודות בגרף הן תנודת ראבי: כך מכיילים פולסים במעבדה. הלייזר הירוק גם קורא את הספין וגם מחזיר אותו ל-' + K0 + '.',
     targets: [{ phi: 0, th: PI, name: 'הקוטב הדרומי, המצב הכהה' }, { phi: 0, th: PI / 2, name: 'קו המשווה: חצי בהיר, חצי כהה' }, { phi: 0, th: 3 * PI / 2, name: 'הצד השני של קו המשווה (דרך הדרום)' }] }),
   pilotLevel({ id: 'equator', name: 'לקו המשווה', sub: 'פולס π/2 ופאזה', axis: true,
     card: ['על קו המשווה הספין נמצא בסופרפוזיציה: גם ' + K0 + ' וגם ' + K1 + '.', 'הפאזה של המיקרוגל בוחרת את ציר הסיבוב: X, Y, או כל כיוון במישור.', 'לבחור ציר, להחזיק, ולשחרר על המטרה.'],
@@ -784,7 +788,7 @@ function Plot(o) {
     g.textAlign = 'center'; g.textBaseline = 'top';
     for (const xx of o.xt) { const x = Array.isArray(xx) ? xx[0] : xx; g.beginPath(); g.moveTo(X(x), T); g.lineTo(X(x), hh - Bm); g.stroke(); g.fillText(Array.isArray(xx) ? xx[1] : String(x), X(x), hh - Bm + 4); }
     g.textAlign = 'right'; g.textBaseline = 'middle';
-    for (const y of o.yt) { g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(w - R, Y(y)); g.stroke(); g.fillText(String(y), L - 5, Y(y)); }
+    for (const yy of o.yt) { const y = Array.isArray(yy) ? yy[0] : yy; g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(w - R, Y(y)); g.stroke(); g.fillText(Array.isArray(yy) ? yy[1] : String(y), L - 5, Y(y)); }
     g.fillStyle = '#9fb0c8'; g.textAlign = 'center'; g.textBaseline = 'top'; g.direction = 'rtl'; g.fillText(o.xlab || '', (L + w - R) / 2, hh - 13);
     g.textAlign = 'left'; g.fillText(o.ylab || '', 4, 2); g.direction = 'ltr';
     g.save(); g.beginPath(); g.rect(L, T - 4, w - L - R, hh - T - Bm + 8); g.clip();
@@ -813,7 +817,7 @@ LEVELS.push((() => {
   const model = (d, t) => PHYS.brightness(0.5 * (1 - Math.exp(-(t / T2S) * (t / T2S)) * Math.cos(2 * PI * d * t)));
   const L = {
     id: 'ramsey', name: 'רמזי', sub: 'למדוד שדה מגנטי',
-    card: ['שדה מגנטי קטן מזיז את תדר הספין ב-δ = γ·B. על קו המשווה הספין מסתובב בקצב δ, כמו מחוג.', 'רמזי: פולס π/2, המתנה τ, שוב π/2, ולייזר. הפלואורסנציה מתנדנדת עם τ.', 'למצוא את δ מתוך התנודות, וכך למדוד את השדה.'],
+    card: ['שדה מגנטי קטן לאורך ציר ה-NV מזיז את תדר הספין ב-δ = γ·B. על קו המשווה הספין מסתובב בקצב δ, כמו מחוג.', 'רמזי: פולס π/2, המתנה τ, שוב π/2, ולייזר. הפלואורסנציה מתנדנדת עם τ.', 'למצוא את δ מתוך התנודות, וכך למדוד את השדה.'],
     learn: 'זמן המחזור של תנודות רמזי הוא 1/δ, והשדה הוא B = δ/γ, עם γ = 28 kHz/µT. התנודות דועכות אחרי T2*: בשלב הבא רואים למה.',
     start() {
       delta = Math.round((0.3 + 1.2 * Math.random()) * 1000) / 1000;
