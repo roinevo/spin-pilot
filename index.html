@@ -6,6 +6,11 @@
 <title>טייס הספין</title>
 <meta name="description" content="משחק דפדפן: לשלוט בספין בודד של מרכז NV ביהלום">
 <meta name="theme-color" content="#05070d">
+<meta property="og:title" content="טייס הספין">
+<meta property="og:description" content="משחק דפדפן: לשלוט בספין בודד של מרכז NV ביהלום. פולסים, הד ספין וחישה קוונטית על כדור בלוך.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://roinevo.github.io/spin-pilot/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='27' fill='%230b1326' stroke='%235c8dff' stroke-width='3'/%3E%3Cellipse cx='32' cy='32' rx='27' ry='9' fill='none' stroke='%235c8dff' stroke-width='1.5'/%3E%3Cpath d='M32 32 L44 12' stroke='%23ff4d8d' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
 /* ============ STYLE ============ */
@@ -574,7 +579,7 @@ const Snd = {
     o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
     g.gain.setValueAtTime(vol || 0.1, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + 0.02);
   },
-  buzz(ms) { try { if (this.on && navigator.vibrate) navigator.vibrate(ms); } catch (e) {} },
+  buzz(ms) { try { if (this.on && this.gest && navigator.vibrate) navigator.vibrate(ms); } catch (e) {} },
   tick() { this.blip(880, 0.05, 'triangle', 0.07); },
   good() { this.blip(660, 0.12, 'triangle', 0.1, 990); this.buzz(20); },
   bad() { this.blip(220, 0.18, 'sawtooth', 0.06, 140); this.buzz([30, 40, 30]); },
@@ -933,16 +938,16 @@ LEVELS.push((() => {
 
 /* ---- level 4: the dephasing fan (T2*) and the invention of the echo ---- */
 LEVELS.push((() => {
-  const T2S = 2, TGT = 8, TEND = 10.5, N = 220;
-  let env, st, pend, curve, old, marks, cohAt, tries, plot, auto;
+  const T2S = 2, TGTS = [8, 5], TEND = 10.5, N = 220;      // two rounds: once the echo is found, aim it at a different time
+  let env, st, pend, curve, old, marks, cohAt, tries, plot, auto, TGT = TGTS[0], rnd, got;
   const L = {
     id: 'fan', name: 'המניפה', sub: 'T2* והד ספין',
-    card: ['בכל חזרה על הניסוי השדה מעט שונה, ולכן גם קצב הסיבוב: המהירים באדום, האיטיים בכחול.', 'המניפה נפתחת, והחץ הממוצע מתכווץ. כך הולכת לאיבוד הקוהרנטיות, תוך T2*.', 'המשימה: מניפה סגורה בדיוק ב-t = ' + TGT + ' µs. הכלים: פולסים בזמן הנכון.'],
+    card: ['בכל חזרה על הניסוי השדה מעט שונה, ולכן גם קצב הסיבוב: המהירים באדום, האיטיים בכחול.', 'המניפה נפתחת, והחץ הממוצע מתכווץ. כך הולכת לאיבוד הקוהרנטיות, תוך T2*.', 'המשימה: מניפה סגורה בדיוק ב-t = ' + TGTS[0] + ' µs. הכלים: פולסים בזמן הנכון.'],
     learn: 'פולס π הופך את הסדר: המהירים עוברים לסוף ומדביקים את הפער. אחרי זמן זהה כולם נפגשים: <b>הד ספין</b>. ההד מבטל כל רעש שלא משתנה במהלך הניסוי.',
     start() {
-      env = PHYS.env({ sig: PHYS.sigFromT2s(T2S) }); tries = 0; old = []; auto = false;
+      env = PHYS.env({ sig: PHYS.sigFromT2s(T2S) }); tries = 0; old = []; auto = false; rnd = 0; got = []; TGT = TGTS[0];
       UI.meter('coh', 'קוהרנטיות (אורך החץ)', 'var(--cyan)'); UI.meter('t', 'זמן (µs)', 'var(--gold)');
-      UI.add(h('p', 'goal', '<b>מטרה:</b> קוהרנטיות גבוהה בקו הירוק, t = ' + TGT + ' µs.'));
+      this.goal = UI.add(h('p', 'goal'));
       plot = Plot({ x0: 0, x1: TEND, y0: 0, y1: 1.05, xt: [0, 2, 4, 6, 8, 10], yt: [0, 0.5, 1], xlab: 't (µs)', ylab: 'קוהרנטיות', h: 128 });
       UI.add(plot.cv);
       this.bGo = UI.btn('להתחיל: פולס π/2', 'go', () => this.go());
@@ -953,6 +958,7 @@ LEVELS.push((() => {
     },
     ready() {
       Sim.reset(env, N, [0, 0, 1], true); st = 'ready'; pend = 0; curve = []; marks = []; cohAt = null;
+      this.goal.innerHTML = ltrFix('<b>מטרה ' + (rnd + 1) + '/' + TGTS.length + ':</b> קוהרנטיות גבוהה בקו הירוק, t = ' + TGT + ' µs.');
       this.bGo.disabled = false; this.bPi.disabled = this.bHalf.disabled = true;
       plot.items = [{ type: 'v', x: TGT, color: '#3dff8a', lw: 2 }, ...old.map(c => ({ type: 'line', data: c, color: '#3a4a66', lw: 1.2 })), { type: 'line', data: curve, color: '#5cd6ff', lw: 2 }];
     },
@@ -974,8 +980,11 @@ LEVELS.push((() => {
     },
     end() {
       st = 'done'; tries++; this.bPi.disabled = this.bHalf.disabled = true; const c = cohAt || 0;
-      if (c >= 0.6) { Store.setBest(this.id, +(c * 100).toFixed(1));
-        Game.after(0.8, () => Game.finish(c >= 0.95 ? 3 : c >= 0.85 ? 2 : 1, 'קוהרנטיות ב-' + TGT + ' µs: ' + fmt(c * 100, 0) + '% · ניסיונות: ' + tries)); return; }
+      if (c >= 0.6) { if (rnd === TGTS.length - 1) Store.setBest(this.id, +((got.reduce((a, b) => a + b, 0) + c) / TGTS.length * 100).toFixed(1));
+        got.push(c); Snd.good();
+        if (++rnd < TGTS.length) { UI.msg('הד! ' + fmt(c * 100, 0) + '%. ועכשיו ב-' + TGTS[rnd] + ' µs', 'var(--green)', 2.4); TGT = TGTS[rnd]; old = []; Game.after(2.2, () => this.ready()); return; }
+        const m = got.reduce((a, b) => a + b, 0) / got.length;
+        Game.after(0.8, () => Game.finish(m >= 0.95 ? 3 : m >= 0.85 ? 2 : 1, 'קוהרנטיות בהד: ' + got.map(v => fmt(v * 100, 0) + '%').join(', ') + ' · ניסיונות: ' + tries)); return; }
       UI.msg('ב-' + TGT + ' µs נשארו רק ' + fmt(c * 100, 0) + '%. לנסות שוב', 'var(--red)', 2.2); Snd.bad();
       if (tries >= 2) this.hint.innerHTML = ltrFix('<b style="color:var(--gold)">רמז:</b> ' + (tries >= 4 ? 'פולס π אחד. המניפה נסגרת אחרי זמן כפול מרגע הפולס.' : 'מה קורה למניפה אחרי פולס π? כדאי לחכות ולראות.'));
       old.push(curve); if (old.length > 3) old.shift();
@@ -1265,7 +1274,7 @@ LEVELS.push((() => {
     const fails = runSelfTests(s => { console.log(s); out.textContent += s + '\n'; });
     out.style.color = fails ? '#ff8a8a' : '#bfffd8'; return;
   }
-  Store.load(); UI.init();
+  Store.load(); UI.init(); window.addEventListener('pointerdown', () => { Snd.gest = true; }, { once: true });
   if (!View.init($('#gl'))) { UI.show(h('div', 'card', View.missing ? '<h2>הכדור לא נטען</h2><p>ספריית התלת־ממד (three.js) לא הגיעה מהרשת. לבדוק את החיבור ולרענן את הדף.</p>' : '<h2>אין WebGL</h2><p>הדפדפן הזה לא מצליח להציג תלת־ממד.</p>')); return; }
   Sim.reset(PHYS.env(), 1, [0, 0, 1]);
   Game.demo = !!args.demo || !!args.play; Game.demoSteps = +args.demo || (args.play ? 20 : 6); Game.auto = !!args.play; Game.freeze = +args.freeze || 0; if (args.play) args.l = args.play;   // #play=N : the level plays itself to the end (integration test)   // #l=N&demo=K : scripted run, K sim steps per frame (for headless screenshots)
