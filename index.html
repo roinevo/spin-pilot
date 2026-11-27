@@ -481,7 +481,7 @@ const View = (() => {
       const sc = S.ensColorScale || 1;
       for (let i = 0; i < n; i++) {
         const m = S.ens[i], s = m.s, u = Math.max(-1, Math.min(1, (m.hue != null ? m.hue : (m.dq + m.ou) / sc)));   // fast = warm, slow = cool
-        const r = 0.55 + 0.45 * u, g = 0.62 - 0.12 * Math.abs(u), b = 0.55 - 0.45 * u;
+        const r = 0.62 + 0.38 * u, g = 0.6 - 0.18 * Math.abs(u), b = 0.62 - 0.5 * u;
         lp[i*6] = 0; lp[i*6+1] = 0; lp[i*6+2] = 0; lp[i*6+3] = s[0] * 0.97; lp[i*6+4] = s[2] * 0.97; lp[i*6+5] = -s[1] * 0.97;
         lc[i*6] = lc[i*6+1] = lc[i*6+2] = 0.02; lc[i*6+3] = r * 0.55; lc[i*6+4] = g * 0.55; lc[i*6+5] = b * 0.55;
         pp[i*3] = s[0]; pp[i*3+1] = s[2]; pp[i*3+2] = -s[1]; pc[i*3] = r; pc[i*3+1] = g; pc[i*3+2] = b;
@@ -637,7 +637,7 @@ const Game = {
     if (this.lvl && this.lvl.stop) this.lvl.stop();
     this.timers = []; Snd.humStop(); this.holdBtn = null;
     this.idx = i; const L = this.lvl = LEVELS[i]; this.paused = true;
-    UI.clear(); UI.title((i + 1) + '. ' + L.name, L.sub); L.start();
+    UI.clear(); View.setView(0.62, 0.30); UI.title((i + 1) + '. ' + L.name, L.sub); L.start();
     const c = h('div', 'card');
     c.appendChild(h('h2', '', '<small>שלב ' + (i + 1) + '</small>' + L.name));
     L.card.forEach(t => c.appendChild(h('p', '', t)));
@@ -841,6 +841,61 @@ LEVELS.push((() => {
     },
     update() { const P0 = PHYS.p0(Sim.mean()); UI.setMeter('p0', fmt(P0, 2), P0); plot.draw(); },
     demo() { this.scan(); Game.after(2.2, () => { this.setGuess(delta * 1.01); tau = 1.7; sl.value = tau; this.run(); }); },
+  };
+  return L;
+})());
+
+/* ---- level 4: the dephasing fan (T2*) and the invention of the echo ---- */
+LEVELS.push((() => {
+  const T2S = 2, TGT = 8, TEND = 10.5, N = 140;
+  let env, st, pend, curve, old, marks, cohAt, tries, plot, auto;
+  const L = {
+    id: 'fan', name: 'המניפה', sub: 'T2* והד ספין',
+    card: ['בכל חזרה על הניסוי השדה מעט שונה, ולכן גם קצב הסיבוב: המהירים באדום, האיטיים בכחול.', 'המניפה נפתחת, והחץ הממוצע מתכווץ. כך הולכת לאיבוד הקוהרנטיות, תוך T2*.', 'המשימה: מניפה סגורה בדיוק ב-t = ' + TGT + ' µs. הכלים: פולסים בזמן הנכון.'],
+    learn: 'פולס π הופך את הסדר: המהירים עוברים לסוף ומדביקים את הפער. אחרי זמן זהה כולם נפגשים: <b>הד ספין</b>. ההד מבטל כל רעש שלא משתנה במהלך הניסוי.',
+    start() {
+      env = PHYS.env({ sig: PHYS.sigFromT2s(T2S) }); tries = 0; old = []; auto = false;
+      UI.meter('coh', 'קוהרנטיות (אורך החץ)', 'var(--cyan)'); UI.meter('t', 'זמן (µs)', 'var(--gold)');
+      UI.add(h('p', 'goal', '<b>מטרה:</b> קוהרנטיות גבוהה בקו הירוק, t = ' + TGT + ' µs.'));
+      plot = Plot({ x0: 0, x1: TEND, y0: 0, y1: 1.05, xt: [0, 2, 4, 6, 8, 10], yt: [0, 0.5, 1], xlab: 't (µs)', ylab: 'קוהרנטיות', h: 120 });
+      UI.add(plot.cv);
+      this.bGo = UI.btn('להתחיל: פולס π/2', 'go', () => this.go());
+      this.bPi = UI.btn('פולס π', 'big', () => this.fire(PI)); this.bHalf = UI.btn('פולס π/2', 'big', () => this.fire(PI / 2));
+      UI.row(this.bGo); UI.row(this.bPi, this.bHalf);
+      this.hint = UI.add(h('p', 'sub', 'T2* = ' + T2S + ' µs. הילוך איטי: שנייה אחת = 1 µs. הפולסים עצמם קצרים מאוד (עשרות ns).'));
+      View.setView(0.62, 0.62); this.ready();
+    },
+    ready() {
+      Sim.reset(env, N, [0, 0, 1], true); st = 'ready'; pend = 0; curve = []; marks = []; cohAt = null;
+      this.bGo.disabled = false; this.bPi.disabled = this.bHalf.disabled = true;
+      plot.items = [{ type: 'v', x: TGT, color: '#3dff8a', lw: 2 }, ...old.map(c => ({ type: 'line', data: c, color: '#3a4a66', lw: 1.2 })), { type: 'line', data: curve, color: '#5cd6ff', lw: 2 }];
+    },
+    go() { if (st !== 'ready') return; st = 'prep'; this.bGo.disabled = true; Sim.visRate = 5; Sim.play([PHYS.P(PHYS.X, PI / 2)], () => { st = 'run'; Sim.t = 0; this.bPi.disabled = this.bHalf.disabled = false; View.clearTrail(); }); },
+    fire(th) { if (st !== 'run' || pend > 0) return; pend = th; marks.push(Sim.t); plot.items.push({ type: 'v', x: Sim.t, color: '#ffd166', dash: [3, 3] }); Sim.drive = { phi: 0, on: true }; Snd.blip(th > 2 ? 520 : 390, 0.12, 'square', 0.06); },
+    update(dt) {
+      if (st === 'run') {
+        if (pend > 0) { const d = Math.min(pend, 9 * dt); Sim.pulseStep(0, d); pend -= d; if (pend <= 1e-9) { pend = 0; Sim.drive = null; } }
+        else {
+          let d = dt * 1.0;
+          if (cohAt == null && Sim.t + d >= TGT) { d = TGT - Sim.t; Sim.waitStep(d); cohAt = Sim.coherence(); Snd.blip(cohAt > 0.6 ? 880 : 200, 0.15, 'triangle', 0.09); d = dt - d; }
+          if (d > 0) Sim.waitStep(d);
+          if (auto && marks.length === 0 && Sim.t >= TGT / 2) this.fire(PI);
+          curve.push([Sim.t, Sim.coherence()]);
+          if (Sim.t >= TEND) this.end();
+        }
+      }
+      const c = Sim.coherence(); UI.setMeter('coh', fmt(c * 100, 0) + '%', c); UI.setMeter('t', fmt(Sim.t, 1), Sim.t / TEND); plot.draw();
+    },
+    end() {
+      st = 'done'; tries++; this.bPi.disabled = this.bHalf.disabled = true; const c = cohAt || 0;
+      if (c >= 0.6) { Store.setBest(this.id, +(c * 100).toFixed(1));
+        Game.after(0.8, () => Game.finish(c >= 0.95 ? 3 : c >= 0.85 ? 2 : 1, 'קוהרנטיות ב-' + TGT + ' µs: ' + fmt(c * 100, 0) + '% · ניסיונות: ' + tries)); return; }
+      UI.msg('ב-' + TGT + ' µs נשארו רק ' + fmt(c * 100, 0) + '%. לנסות שוב', 'var(--red)', 2.2); Snd.bad();
+      if (tries >= 2) this.hint.innerHTML = '<b style="color:var(--gold)">רמז:</b> ' + (tries >= 4 ? 'פולס π אחד. המניפה נסגרת אחרי זמן כפול מרגע הפולס.' : 'מה קורה למניפה אחרי פולס π? כדאי לחכות ולראות.');
+      old.push(curve); if (old.length > 3) old.shift();
+      Game.after(1.6, () => this.ready());
+    },
+    demo() { auto = true; this.go(); },
   };
   return L;
 })());
