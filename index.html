@@ -67,7 +67,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:26px;direction:ltr;
 .dots{display:flex;gap:6px;justify-content:center;margin:4px 0 8px;direction:ltr}
 .dots i{width:26px;height:6px;border-radius:3px;background:#1b2538}
 .dots i.cur{background:var(--gold)} .dots i.ok{background:var(--green)}
-canvas.plot{width:100%;height:132px;display:block;border-radius:10px;background:#070b13;border:1px solid var(--line)}
+canvas.plot{width:100%;height:140px;display:block;border-radius:10px;background:#070b13;border:1px solid var(--line)}
 /* overlay */
 #overlay{position:fixed;inset:0;background:#03050acc;backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center;
   z-index:10;padding:14px;overflow-y:auto}
@@ -761,7 +761,7 @@ function Plot(o) {
     const r = Math.min(window.devicePixelRatio || 1, 2);
     if (cv.width !== Math.round(w * r) || cv.height !== Math.round(hh * r)) { cv.width = Math.round(w * r); cv.height = Math.round(hh * r); }
     const g = cv.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, hh); g.direction = 'ltr';
-    const L = 36, R = 10, T = 16, Bm = 22; geom = { L, R, w };
+    const L = 36, R = 10, T = 16, Bm = 31; geom = { L, R, w };
     X = x => L + (x - o.x0) / (o.x1 - o.x0) * (w - L - R); Y = y => T + (1 - (y - o.y0) / (o.y1 - o.y0)) * (hh - T - Bm);
     g.font = '10.5px system-ui,Arial'; g.lineWidth = 1;
     g.strokeStyle = '#18233a'; g.fillStyle = '#7f90aa';
@@ -769,7 +769,7 @@ function Plot(o) {
     for (const x of o.xt) { g.beginPath(); g.moveTo(X(x), T); g.lineTo(X(x), hh - Bm); g.stroke(); g.fillText(String(x), X(x), hh - Bm + 4); }
     g.textAlign = 'right'; g.textBaseline = 'middle';
     for (const y of o.yt) { g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(w - R, Y(y)); g.stroke(); g.fillText(String(y), L - 5, Y(y)); }
-    g.fillStyle = '#9fb0c8'; g.textAlign = 'right'; g.textBaseline = 'top'; g.fillText(o.xlab || '', w - R, hh - 11);
+    g.fillStyle = '#9fb0c8'; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(o.xlab || '', (L + w - R) / 2, hh - 13);
     g.textAlign = 'left'; g.fillText(o.ylab || '', 4, 2);
     g.save(); g.beginPath(); g.rect(L, T - 4, w - L - R, hh - T - Bm + 8); g.clip();
     for (const it of P.items) {
@@ -778,6 +778,7 @@ function Plot(o) {
       if (it.type === 'curve') { const n = it.n || 240; g.beginPath(); for (let i = 0; i <= n; i++) { const x = o.x0 + (o.x1 - o.x0) * i / n, y = it.fn(x); if (i) g.lineTo(X(x), Y(y)); else g.moveTo(X(x), Y(y)); } g.stroke(); }
       else if (it.type === 'line') { g.beginPath(); it.data.forEach((p, i) => { if (i) g.lineTo(X(p[0]), Y(p[1])); else g.moveTo(X(p[0]), Y(p[1])); }); g.stroke(); }
       else if (it.type === 'pts') { for (const p of it.data) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), it.r || 2.6, 0, 6.2832); g.fill(); } }
+      else if (it.type === 'h') { g.beginPath(); g.moveTo(L, Y(it.y)); g.lineTo(w - R, Y(it.y)); g.stroke(); }
       else if (it.type === 'v') { g.beginPath(); g.moveTo(X(it.x), T - 4); g.lineTo(X(it.x), hh - Bm); g.stroke(); }
     }
     g.restore(); g.setLineDash([]);
@@ -857,7 +858,7 @@ LEVELS.push((() => {
       env = PHYS.env({ sig: PHYS.sigFromT2s(T2S) }); tries = 0; old = []; auto = false;
       UI.meter('coh', 'קוהרנטיות (אורך החץ)', 'var(--cyan)'); UI.meter('t', 'זמן (µs)', 'var(--gold)');
       UI.add(h('p', 'goal', '<b>מטרה:</b> קוהרנטיות גבוהה בקו הירוק, t = ' + TGT + ' µs.'));
-      plot = Plot({ x0: 0, x1: TEND, y0: 0, y1: 1.05, xt: [0, 2, 4, 6, 8, 10], yt: [0, 0.5, 1], xlab: 't (µs)', ylab: 'קוהרנטיות', h: 120 });
+      plot = Plot({ x0: 0, x1: TEND, y0: 0, y1: 1.05, xt: [0, 2, 4, 6, 8, 10], yt: [0, 0.5, 1], xlab: 't (µs)', ylab: 'קוהרנטיות', h: 128 });
       UI.add(plot.cv);
       this.bGo = UI.btn('להתחיל: פולס π/2', 'go', () => this.go());
       this.bPi = UI.btn('פולס π', 'big', () => this.fire(PI)); this.bHalf = UI.btn('פולס π/2', 'big', () => this.fire(PI / 2));
@@ -896,6 +897,54 @@ LEVELS.push((() => {
       Game.after(1.6, () => this.ready());
     },
     demo() { auto = true; this.go(); },
+  };
+  return L;
+})());
+
+/* ---- level 5: CPMG against slowly drifting (Ornstein-Uhlenbeck) noise ---- */
+LEVELS.push((() => {
+  const ROUNDS = [{ T: 12, min: 2 }, { T: 40, min: 8 }, { T: 100, min: 31 }], THR = 0.8, NP = 48, NENS = 150;
+  let env, r, N, busy, used, pts, plot, runs;
+  const coh = (n, T) => PHYS.ddCoherence(PHYS.piTimes(n, T), T, env, 1600);
+  const L = {
+    id: 'cpmg', name: 'לשרוד יותר', sub: 'CPMG',
+    card: ['הד אחד מבטל רק רעש קפוא. רעש אמיתי זז לאט, וההד מפספס.', 'הפתרון: רכבת של פולסי π (CPMG). כל הד קצר מספיק, כך שהרעש לא מספיק לזוז.', 'לשמור על 80% קוהרנטיות לזמן הולך וגדל, עם כמה שפחות פולסים.'],
+    learn: 'פולסים צפופים יותר חוסמים רעש מהיר יותר, והקוהרנטיות שורדת הרבה מעבר ל-T2*. המחיר: לרעש איטי כזה מספר הפולסים גדל מהר יותר מהזמן, בערך כמו T<sup>1.5</sup>.',
+    start() {
+      env = PHYS.env({ ouSig: PHYS.sigFromT2s(2), ouTau: 200 }); r = 0; N = 1; busy = false; used = []; pts = []; runs = 0;
+      UI.meter('coh', 'קוהרנטיות (אורך החץ)', 'var(--cyan)'); UI.meter('t', 'זמן (µs)', 'var(--gold)');
+      this.goal = UI.add(h('p', 'goal')); this.dots = UI.add(h('div', 'dots', '<i></i><i></i><i></i>'));
+      plot = Plot({ x0: -1, x1: NP + 1, y0: 0, y1: 1.05, xt: [0, 8, 16, 24, 32, 40, 48], yt: [0, 0.5, 0.8, 1], xlab: 'N פולסים', ylab: 'קוהרנטיות בסוף', h: 128 });
+      plot.items = [{ type: 'h', y: THR, color: '#3dff8a', lw: 1.5 }, { type: 'pts', data: pts, color: '#5cd6ff', r: 3.5 }]; UI.add(plot.cv);
+      UI.kv('מספר פולסי π', 'kv-n');
+      this.sl = slider(0, NP, 1, N, v => this.setN(v)); UI.add(this.sl);
+      this.bRun = UI.btn('להריץ', 'go', () => this.run());
+      UI.row(UI.btn('−', '', () => this.setN(Math.max(0, N - 1))), this.bRun, UI.btn('+', '', () => this.setN(Math.min(NP, N + 1))));
+      UI.add(h('p', 'sub', 'כאן T2* = 2 µs והד בודד מחזיק כ-17 µs. ביהלום טוב T2 מגיע למאות µs: הזמנים במשחק מכווצים.'));
+      View.setView(0.62, 0.62); this.setN(N); this.round();
+    },
+    setN(v) { if (busy) { this.sl.value = N; return; } N = v; this.sl.value = v; UI.set('kv-n', 'N = ' + v); },
+    round() {
+      const T = ROUNDS[r].T; pts.length = 0; Sim.reset(env, NENS, [0, 0, 1], true); Sim.hideTrail = true;
+      this.goal.innerHTML = '<b>סיבוב ' + (r + 1) + '/3:</b> לפחות 80% אחרי <b>' + T + ' µs</b>, במינימום פולסים.';
+      [...this.dots.children].forEach((d, i) => d.className = i < r ? 'ok' : i === r ? 'cur' : '');
+    },
+    run() {
+      if (busy) return; busy = true; this.bRun.disabled = true; runs++; const T = ROUNDS[r].T, n = N;
+      Sim.reset(env, NENS, [0, 0, 1], true); Sim.hideTrail = true; Sim.visRate = Math.max(7, (n + 0.5) * PI / 1.3); Sim.speed = T / 2.6;
+      Sim.play([PHYS.P(PHYS.X, PI / 2), ...PHYS.ddSeq(n, T, [PHYS.Y])], () => {
+        const c = coh(n, T); pts.push([n, c]); busy = false; this.bRun.disabled = false;
+        if (c >= THR) { used[r] = n; UI.msg('נשארו ' + fmt(c * 100, 0) + '% עם ' + n + ' פולסים', 'var(--green)', 1.8); Snd.good(); r++; busy = true;
+          Game.after(1.7, () => { busy = false; if (r >= ROUNDS.length) this.done(); else this.round(); }); }
+        else { UI.msg('נשארו רק ' + fmt(c * 100, 0) + '%. צריך יותר פולסים', 'var(--red)', 1.8); Snd.bad(); }
+      });
+    },
+    done() {
+      const tot = used.reduce((a, b) => a + b, 0), best = ROUNDS.reduce((a, b) => a + b.min, 0); Store.setBest(this.id, tot, true);
+      Game.finish(tot <= best * 1.15 ? 3 : tot <= best * 1.6 ? 2 : 1, 'סה"כ פולסים: ' + tot + ' · המינימום האפשרי: ' + best + ' · הרצות: ' + runs);
+    },
+    update() { const c = Sim.coherence(); UI.setMeter('coh', fmt(c * 100, 0) + '%', c); UI.setMeter('t', fmt(Sim.t, 1), Sim.t / ROUNDS[Math.min(r, 2)].T); plot.draw(); },
+    demo() { r = 1; this.round(); pts.push([2, coh(2, 40)], [5, coh(5, 40)]); this.setN(8); this.run(); },
   };
   return L;
 })());
