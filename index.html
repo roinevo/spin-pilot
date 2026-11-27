@@ -272,6 +272,14 @@ const PHYS = (() => {
     const chi = 0.5 * TAU * TAU * (e.ouSig * e.ouSig * I2 + e.sig * e.sig * I1 * I1);
     return Math.exp(-chi);
   }
+  // ---- filter function: |integral of y(t) exp(i 2 pi f t) dt|^2 / T^2  (1 at f=0 for free evolution; peak (2/pi)^2 at f=1/(2 tau) for many pulses)
+  function filterFn(times, T, f) {
+    if (T <= 0) return 0; const w = TAU * f; if (Math.abs(w * T) < 1e-6) { let I = 0, t0 = 0, y = 1; for (const tk of times) { I += y * (tk - t0); t0 = tk; y = -y; } I += y * (T - t0); return I * I / (T * T); }
+    let re = 0, im = 0, t0 = 0, y = 1;
+    const seg = t1 => { re += y * (Math.sin(w * t1) - Math.sin(w * t0)) / w; im -= y * (Math.cos(w * t1) - Math.cos(w * t0)) / w; t0 = t1; };
+    for (const tk of times) { seg(tk); y = -y; } seg(T);
+    return (re * re + im * im) / (T * T);
+  }
   // ---- AC sensing: phase picked up from b*cos(2 pi f t + alpha) under the sign function y(t) ----
   function acPhase(times, T, b, f, alpha) {
     const w = TAU * f; let ph = 0, t0 = 0, y = 1;
@@ -297,7 +305,7 @@ const PHYS = (() => {
   }
   return { TAU, D_MHZ, GAMMA, CONTRAST, PH_PER_SHOT, mulberry, rot, rotz, pulse, env, sigFromT2s, member, ensemble,
     freePhase, stepWait, stepPulse, P, W, X, Y, MX, MY, runSeq, meanVec, len, dot, angleBetween,
-    ddSeq, XY8, XY4, piTimes, ddCoherence, acPhase, acSignal, p0, brightness, counts };
+    ddSeq, XY8, XY4, piTimes, ddCoherence, filterFn, acPhase, acSignal, p0, brightness, counts };
 })();
 
 /* ============================ SELF-TESTS ============================== */
@@ -348,6 +356,9 @@ function runSelfTests(log) {
     for (const m of ens) PHYS.runSeq(PHYS.ddSeq(N, T, [Y]), e, m, rng);
     const sim = -PHYS.meanVec(ens)[1], ana = PHYS.acSignal(PHYS.piTimes(N, T), T, b, f, 200);
     ok('Bloch simulation agrees with the filter-function formula', Math.abs(sim - ana) < 0.06, sim.toFixed(3) + ' vs ' + ana.toFixed(3)); }
+  { const N = 16, f = 0.8, T = N / (2 * f), tm = PHYS.piTimes(N, T), pk = PHYS.filterFn(tm, T, f);
+    ok('filter function: passband at f = 1/(2 tau) with height (2/pi)^2, DC is blocked', Math.abs(pk - 4 / (PI * PI)) < 1e-3 && PHYS.filterFn(tm, T, 0) < 1e-12 && PHYS.filterFn(tm, T, 0.5 * f) < 0.01, pk.toFixed(4));
+    ok('filter function: free evolution passes DC fully', Math.abs(PHYS.filterFn([], 3, 0) - 1) < 1e-12 && PHYS.filterFn([], 3, 1e-9) > 0.999); }
   // 6. slow (OU) noise: Monte-Carlo agrees with the Gaussian formula; more pulses -> more coherence
   { const e = PHYS.env({ ouSig: 0.1125, ouTau: 200 }), T = 30; const res = [];
     for (const N of [1, 4]) { const ens = PHYS.ensemble(1500, e, rng, [0,-1,0]);
@@ -1202,7 +1213,10 @@ LEVELS.push((() => {
     'CPMG': () => ({ pre: [p(0.5, 0)], blk: xy(1), post: [p(0.5, 0)], N: 8 }),
     'XY8': () => ({ pre: [p(0.5, 0)], blk: [w(0.5), ...[0, 1, 0, 1, 1, 0, 1, 0].flatMap((a, i) => i ? [w(1), p(1, a)] : [p(1, a)]), w(0.5)], post: [p(0.5, 0)], N: 2 }),
   };
-  let tl, sel, tau, tmax, E, pts, played, busy, plot, tlBox, scanTok = 0;
+  let tl, sel, tau, tmax, E, pts, played, busy, plot, tlBox, scanTok = 0, mode = 'sig';
+  function flips(t) {     // times of the pi pulses (sign flips of the accumulated phase) and the total free time, for the filter view
+    const out = []; let T = 0; for (const o of build(t)) { if (o.k === 'w') T += o.t; else if (Math.abs(o.th) > 0.75 * PI) out.push(T); } return { times: out, T };
+  }
   const env = () => PHYS.env({ d0: E.d0, sig: E.noise === 1 ? PHYS.sigFromT2s(2) : 0, ouSig: E.noise === 2 ? PHYS.sigFromT2s(2) : 0, ouTau: 200, acB: E.acF > 0 ? AC_B : 0, acF: E.acF || 1, eps: E.eps, rabi: E.rabi });
   function build(t) {
     const out = [], add = o => { if (o.k === 'p') out.push(PHYS.P(AXV[o.ax], o.th * PI)); else { const d = o.f * t, l = out[out.length - 1]; if (l && l.k === 'w') l.t += d; else out.push(PHYS.W(d)); } };
@@ -1213,7 +1227,7 @@ LEVELS.push((() => {
     card: ['כל הכלים פתוחים: פולסים, המתנות, רעש, גל נסתר ושגיאות פולס.', 'לבנות רצף, לנגן אותו על הכדור, ולסרוק את τ כדי לראות את האות.', 'רעיון: להדליק גל AC, ולמצוא אותו עם XY8.'],
     learn: '',
     start() {
-      tl = PRESETS['הד'](); sel = 'blk'; tau = 2; tmax = 10; E = { d0: 0, noise: 1, acF: 0, eps: 0, rabi: Infinity }; pts = []; played = []; busy = false;
+      mode = 'sig'; tl = PRESETS['הד'](); sel = 'blk'; tau = 2; tmax = 10; E = { d0: 0, noise: 1, acF: 0, eps: 0, rabi: Infinity }; pts = []; played = []; busy = false;
       UI.meter('coh', 'אורך החץ הממוצע', 'var(--cyan)'); UI.meter('p0', 'סיכוי ל-' + K0 + ' (בהיר)', 'var(--pink)'); UI.meter('ph', 'פוטונים שנספרו', 'var(--red)');
       const chipRow = (labels, fn, cls) => { const cs = labels.map((t, i) => { const c = h('button', 'chip ' + (cls || ''), t); c.onclick = () => { Snd.tick(); fn(i, t); }; return c; }); const r = UI.row(...cs); r._c = cs; return r; };
       chipRow(Object.keys(PRESETS), (i, t) => { if (busy) return; tl = PRESETS[t](); this.dirty(); });
@@ -1224,7 +1238,8 @@ LEVELS.push((() => {
       UI.kv('τ', 'kv-tau'); UI.add(this.sT = slider(0, 1, 0.002, tau / tmax, v => { tau = v * tmax; this.lab(); }));
       UI.row(UI.btn('לנגן', 'go', () => this.play()), UI.btn('סריקת τ', '', () => this.scan()));
       plot = Plot({ x0: 0, x1: tmax, y0: 0.66, y1: 1.05, xt: [], yt: [0.7, 0.85, 1], xlab: 'τ, ב-µs', ylab: 'פלואורסנציה' });
-      plot.onpick = x => { tau = x; this.sT.value = tau / tmax; this.lab(); }; UI.add(plot.cv);
+      plot.onpick = x => { if (mode !== 'sig') return; tau = x; this.sT.value = tau / tmax; this.lab(); }; UI.add(plot.cv);
+      this.md = chipRow(['האות מול τ', 'מסנן התדרים של הרצף'], i => { mode = i ? 'filt' : 'sig'; this.dirty(); }, 'sm');
       this.rng = chipRow(['עד 2 µs', 'עד 10 µs', 'עד 50 µs'], i => { tmax = [2, 10, 50][i]; tau = Math.min(tau, tmax); this.sT.value = tau / tmax; this.dirty(); }, 'sm');
       UI.add(h('p', 'goal', '<b>הסביבה</b>'));
       UI.kv('היסט תדר δ', 'kv-d0'); UI.add(slider(0, 1, 0.01, 0, v => { E.d0 = v; this.dirty(); }));
@@ -1232,13 +1247,16 @@ LEVELS.push((() => {
       UI.kv('גל AC נסתר', 'kv-ac'); UI.add(slider(0, 2, 0.01, 0, v => { E.acF = v; this.dirty(); }));
       UI.kv('שגיאת עוצמה בפולסים', 'kv-eps'); UI.add(slider(0, 0.15, 0.005, 0, v => { E.eps = v; this.dirty(); }));
       this.rb = chipRow(['פולסים מיידיים', 'Ω = 5 MHz', 'Ω = 1 MHz'], i => { E.rabi = [Infinity, 5, 1][i]; this.dirty(); }, 'sm');
-      UI.add(h('p', 'sub', 'רעש קפוא: T2* = 2 µs. רעש איטי: אותו רוחב, זמן קורלציה 200 µs. גל AC: משרעת ' + AC_B * 1000 + ' kHz, פאזה אקראית. עם תדר ראבי Ω סופי, הפולס נמשך זמן, והיסט התדר מטה את ציר הסיבוב שלו.'));
+      UI.add(h('p', 'sub', 'רעש קפוא: T2* = 2 µs. רעש איטי: אותו רוחב, זמן קורלציה 200 µs. גל AC: משרעת ' + AC_B * 1000 + ' kHz, פאזה אקראית (הקו הוורוד במסנן). עם תדר ראבי Ω סופי, הפולס נמשך זמן, והיסט התדר מטה את ציר הסיבוב שלו.'));
       View.setView(0.62, 0.55); this.dirty();
     },
-    lab() { UI.set('kv-tau', fmt(tau, tmax > 10 ? 1 : 2) + ' µs'); plot.items[2].x = tau; },
+    lab() { UI.set('kv-tau', fmt(tau, tmax > 10 ? 1 : 2) + ' µs'); if (mode === 'sig') plot.items[2].x = tau; },
     dirty() {                       // anything changed: old data no longer describes the experiment
-      scanTok++; busy = false; pts = []; played = []; plot.o.x1 = tmax; plot.o.xt = [0, 1, 2, 3, 4, 5].map(i => +(tmax * i / 5).toFixed(1));
-      plot.items = [{ type: 'pts', data: pts, color: '#ff4d8d', r: 2.3 }, { type: 'pts', data: played, color: '#5cd6ff', r: 4 }, { type: 'v', x: tau, color: '#ffd16688' }];
+      scanTok++; busy = false; pts = []; played = [];
+      if (mode === 'sig') { Object.assign(plot.o, { x0: 0, x1: tmax, y0: 0.66, y1: 1.05, xt: [0, 1, 2, 3, 4, 5].map(i => +(tmax * i / 5).toFixed(1)), yt: [0.7, 0.85, 1], xlab: 'τ, ב-µs', ylab: 'פלואורסנציה' });
+        plot.items = [{ type: 'pts', data: pts, color: '#ff4d8d', r: 2.3 }, { type: 'pts', data: played, color: '#5cd6ff', r: 4 }, { type: 'v', x: tau, color: '#ffd16688' }]; }
+      else { Object.assign(plot.o, { x0: 0, x1: 2, y0: 0, y1: 1.05, xt: [0, 0.5, 1, 1.5, 2], yt: [0, 0.5, 1], xlab: 'תדר ההפרעה, ב-MHz', ylab: 'כמה הרצף מרגיש כל תדר (ב-τ הנוכחי)' });
+        plot.items = [{ type: 'curve', fn: f => { const q = flips(tau); return PHYS.filterFn(q.times, q.T, f); }, color: '#5cd6ff', n: 300, lw: 1.8 }, { type: 'v', x: E.acF > 0 ? E.acF : -9, color: '#ff4d8d', lw: 1.5 }]; }
       UI.set('kv-N', '× ' + tl.N); this.sN.value = tl.N; UI.set('kv-d0', fmt(E.d0, 2) + ' MHz  (B = ' + fmt(E.d0 / PHYS.GAMMA, 1) + ' µT)');
       UI.set('kv-ac', E.acF > 0 ? fmt(E.acF, 2) + ' MHz' : 'כבוי'); UI.set('kv-eps', fmt(E.eps * 100, 1) + '%');
       this.lab(); this.paint(); Sim.reset(env(), 90, [0, 0, 1], true); Sim.hideTrail = true;
@@ -1249,7 +1267,7 @@ LEVELS.push((() => {
       const grp = (key, open, close) => { const g = h('span', 'tg' + (sel === key ? ' sel' : '')); if (open) g.appendChild(h('i', '', '<bdo dir="ltr">' + open + '</bdo>')); tl[key].forEach((o, i) => g.appendChild(mk(o, tl[key], i))); if (close) g.appendChild(h('i', '', '<bdo dir="ltr">' + close + '</bdo>')); tlBox.appendChild(g); };
       grp('pre'); grp('blk', '(', ')×' + tl.N); grp('post');
       this.tabs._c.forEach((c, i) => c.classList.toggle('sel', ['pre', 'blk', 'post'][i] === sel));
-      this.nz._c.forEach((c, i) => c.classList.toggle('sel', i === E.noise)); this.rb._c.forEach((c, i) => c.classList.toggle('sel', [Infinity, 5, 1][i] === E.rabi)); this.rng._c.forEach((c, i) => c.classList.toggle('sel', [2, 10, 50][i] === tmax));
+      this.nz._c.forEach((c, i) => c.classList.toggle('sel', i === E.noise)); this.rb._c.forEach((c, i) => c.classList.toggle('sel', [Infinity, 5, 1][i] === E.rabi)); this.md._c.forEach((c, i) => c.classList.toggle('sel', (i ? 'filt' : 'sig') === mode)); this.rng._c.forEach((c, i) => c.classList.toggle('sel', [2, 10, 50][i] === tmax));
     },
     play() {
       if (busy) return; const seq = build(tau), t = tau; let A = 0, T = 0; if (!seq.length) { UI.msg('הרצף ריק', 'var(--gold)'); return; } busy = true; seq.forEach(o => { if (o.k === 'p') A += Math.abs(o.th); else T += o.t; });
@@ -1258,7 +1276,7 @@ LEVELS.push((() => {
       Sim.play(seq, () => Game.readout(SHOTS, n => { if (tok !== scanTok) return; played.push([t, n / (SHOTS * PHYS.PH_PER_SHOT)]); busy = false; }, true));
     },
     scan() {
-      if (busy) return; busy = true; const tok = ++scanTok, e = env(), NP = 80; let i = 0; pts.length = 0;
+      if (busy) return; if (mode !== 'sig') { mode = 'sig'; this.dirty(); } busy = true; const tok = ++scanTok, e = env(), NP = 80; let i = 0; pts.length = 0;
       try { plot.cv.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
       const step = () => { if (tok !== scanTok) return;
         const t = tmax * i / NP, ens = PHYS.ensemble(E.noise || E.acF > 0 ? 160 : 1, e, Sim.rng, [0, 0, 1]); let z = 0;
