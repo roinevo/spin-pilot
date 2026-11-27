@@ -465,6 +465,7 @@ const View = (() => {
     cam.position.set(dist * Math.cos(el) * Math.sin(az), dist * Math.sin(el), dist * Math.cos(el) * Math.cos(az)); cam.lookAt(0, -0.04, 0);
     // --- main arrow = mean vector; its length is the coherence of the ensemble ---
     const mv = PHYS.meanVec(S.ens), L = PHYS.len(mv);
+    arrow.visible = !S.hideArrow;
     if (L > 1e-4) arrow.quaternion.setFromUnitVectors(UP, B(mv).normalize());
     const Ls = Math.max(L, 0.02), hl = Math.min(0.16, Ls * 0.6);
     shaft.scale.set(1, Math.max(Ls - hl, 0.001), 1); head.position.y = Ls; head.scale.setScalar(hl / 0.16);
@@ -553,7 +554,7 @@ const Sim = {
   reset(env, n, s0, showEns) {
     this.env = env; this.ens = PHYS.ensemble(n, env, this.rng, s0); this.t = 0; this.showEns = !!showEns;
     this.queue = []; this.qi = 0; this.qrem = null; this.onDone = null; this.drive = null; this.qDrive = null; this.laser = 0; this.target = null;
-    this.ensColorScale = 2 * Math.hypot(env.sig, env.ouSig) || 1; this.hideTrail = false; this.visRate = 3.2; this.speed = 1; View.clearTrail();
+    this.ensColorScale = 2 * Math.hypot(env.sig, env.ouSig) || 1; this.hideTrail = false; this.hideArrow = false; this.visRate = 3.2; this.speed = 1; View.clearTrail();
   },
   setAll(s0) { for (const m of this.ens) m.s = s0.slice(); },
   pulseStep(phi, dth) { for (const m of this.ens) PHYS.stepPulse(m, this.env, phi, dth); },
@@ -678,7 +679,7 @@ const Game = {
 /* ============================ LEVELS ================================== */
 const LEVEL_NAMES = [
   ['להפוך את הספין', 'פולס π'], ['לקו המשווה', 'פולס π/2 ופאזה'], ['רמזי', 'למדוד שדה מגנטי'], ['המניפה', 'T2* והד ספין'],
-  ['לשרוד יותר', 'CPMG'], ['פולסים לא מושלמים', 'XY8'], ['האזנה לגל נסתר', 'חישה קוונטית'], ['מעבדה חופשית', 'ארגז חול'],
+  ['לשרוד יותר', 'CPMG'], ['פולסים לא מושלמים', 'רצפים עמידים'], ['האזנה לגל נסתר', 'חישה קוונטית'], ['מעבדה חופשית', 'ארגז חול'],
 ];
 const RABI_MHZ = 10;                     // Rabi frequency used for the labels: a pi pulse lasts 50 ns
 const PILOT_RATE = Math.PI / 2.2;        // on screen a pi pulse takes 2.2 s
@@ -945,6 +946,63 @@ LEVELS.push((() => {
     },
     update() { const c = Sim.coherence(); UI.setMeter('coh', fmt(c * 100, 0) + '%', c); UI.setMeter('t', fmt(Sim.t, 1), Sim.t / ROUNDS[Math.min(r, 2)].T); plot.draw(); },
     demo() { r = 1; this.round(); pts.push([2, coh(2, 40)], [5, coh(5, 40)]); this.setN(8); this.run(); },
+  };
+  return L;
+})());
+
+/* ---- level 6: imperfect pulses. Build an 8-pulse block that protects two different states ---- */
+LEVELS.push((() => {
+  const EPS = 0.07, T2S = 4, REP = 6, TAU_US = 1, AX = [PHYS.X, PHYS.Y, PHYS.MX, PHYS.MY], NAMES = ['X', 'Y', '−X', '−Y'];
+  const SA = [1, 0, 0], SB = [0, 1, 0];
+  let env, block, busy, runs, best, chips;
+  const seqOf = () => PHYS.ddSeq(8 * REP, 8 * REP * TAU_US, block.map(i => AX[i]));
+  function score() {      // deterministic: 300 noise realisations per state, fixed seed
+    const out = [];
+    for (const s0 of [SA, SB]) { const rng = PHYS.mulberry(99), ens = PHYS.ensemble(300, env, rng, s0); let f = 0;
+      for (const m of ens) { PHYS.runSeq(seqOf(), env, m, rng); f += PHYS.dot(m.s, s0); } out.push(f / 300); }
+    return out;
+  }
+  function fresh() {
+    Sim.reset(env, 0, [0, 0, 1], true); Sim.hideArrow = true; Sim.hideTrail = true;
+    const a = PHYS.ensemble(36, env, Sim.rng, SA), b = PHYS.ensemble(36, env, Sim.rng, SB);
+    a.forEach(m => { m.hue = 0.95; m.s0 = SA; }); b.forEach(m => { m.hue = -0.95; m.s0 = SB; }); Sim.ens = a.concat(b);
+  }
+  const fid = s0 => { let f = 0, n = 0; for (const m of Sim.ens) if (m.s0 === s0) { f += PHYS.dot(m.s, s0); n++; } return n ? f / n : 0; };
+  const L = {
+    id: 'xy8', name: 'פולסים לא מושלמים', sub: 'רצפים עמידים',
+    card: ['במעבדה אין פולס מושלם. כאן כל פולס π מסובב 7% יותר מדי.', 'טעות קטנה, אבל אחרי 48 פולסים היא מצטברת. ואי אפשר לדעת מראש לאן הספין יצביע.', 'לבנות בלוק של 8 פולסים ששומר על שני מצבים שונים, A ו-B. לחיצה על משבצת מחליפה את הציר שלה.'],
+    learn: 'כשכל הפולסים סביב אותו ציר (CPMG), רק ספין שמצביע לאורך הציר הזה שורד. החלפה בין X ל-Y (XY4) מבטלת את הטעות בסדר ראשון. XY8, כלומר XYXY ואחריו YXYX, מבטל גם את הסדר הבא: לכן הוא סוס העבודה של החישה הקוונטית.',
+    start() {
+      env = PHYS.env({ eps: EPS, sig: PHYS.sigFromT2s(T2S) }); block = [0, 0, 0, 0, 0, 0, 0, 0]; busy = false; runs = 0; best = 0;
+      UI.meter('fa', 'מצב A (לאורך X) נשמר', '#ff9a5c'); UI.meter('fb', 'מצב B (לאורך Y) נשמר', '#6aa8ff');
+      UI.add(h('p', 'goal', '<b>מטרה:</b> שגם A וגם B ישרדו 48 פולסים.'));
+      chips = block.map((_, i) => { const c = h('button', 'chip'); c.style.minWidth = '0'; c.style.fontSize = '14px'; c.onclick = () => { if (busy) return; block[i] = (block[i] + 1) % 4; Snd.blip(500 + 90 * block[i], 0.05, 'triangle', 0.07); this.paint(); }; return c; });
+      const r = UI.row(...chips); r.style.direction = 'ltr'; r.style.flexWrap = 'nowrap'; r.style.gap = '5px';
+      UI.add(h('p', 'sub', 'הבלוק חוזר ' + REP + ' פעמים: 48 פולסי π, רווח של ' + TAU_US + ' µs ביניהם.'));
+      this.bRun = UI.btn('להריץ', 'go', () => this.run()); this.bEnd = UI.btn('לסיים', '', () => this.end()); this.bEnd.style.display = 'none';
+      UI.row(this.bRun, this.bEnd);
+      this.res = UI.add(h('p', 'sub', ''));
+      View.setView(0.62, 0.62); this.paint(); fresh();
+    },
+    paint() { chips.forEach((c, i) => { c.textContent = NAMES[block[i]]; c.style.color = block[i] % 2 ? 'var(--cyan)' : 'var(--gold)'; c.style.borderColor = block[i] % 2 ? '#2b6f8a' : '#7a5a1f'; }); },
+    run() {
+      if (busy) return; busy = true; this.bRun.disabled = true; runs++; fresh();
+      Sim.visRate = 48 * PI / 2.6; Sim.speed = 48 * TAU_US / 2.4;
+      Sim.play(seqOf(), () => {
+        const [fa, fb] = score(), m = Math.min(fa, fb), st = m >= 0.97 ? 3 : m >= 0.8 ? 2 : m >= 0.5 ? 1 : 0;
+        busy = false; this.bRun.disabled = false; best = Math.max(best, m); this.last = st;
+        this.res.innerHTML = 'A: <b>' + fmt(Math.max(0, fa) * 100, 0) + '%</b> · B: <b>' + fmt(Math.max(0, fb) * 100, 0) + '%</b> · ' + block.map(i => NAMES[i]).join(' ');
+        if (st === 3) { Snd.good(); Game.after(0.9, () => this.end()); }
+        else if (st > 0) { UI.msg('לא רע: ' + '★'.repeat(st) + '. אפשר יותר טוב', 'var(--gold)', 2); Snd.good(); this.bEnd.style.display = ''; this.bEnd.textContent = 'לסיים עם ' + '★'.repeat(Math.max(st, this.bestSt || 0)); }
+        else { UI.msg(fa > 0.9 || fb > 0.9 ? 'מצב אחד שרד, השני אבד' : 'שני המצבים אבדו', 'var(--red)', 2); Snd.bad(); }
+        this.bestSt = Math.max(this.bestSt || 0, st);
+        if (runs >= 3 && this.bestSt < 2) this.res.innerHTML += '<br><b style="color:var(--gold)">רמז:</b> לנסות להחליף ציר בין פולס לפולס.';
+        else if (runs >= 5 && this.bestSt < 3) this.res.innerHTML += '<br><b style="color:var(--gold)">רמז:</b> חצי שני שהוא תמונת מראה של הראשון.';
+      });
+    },
+    end() { Store.setBest(this.id, +(best * 100).toFixed(1)); Game.finish(this.bestSt, 'השמירה הטובה ביותר: ' + fmt(best * 100, 1) + '% · הרצות: ' + runs); },
+    update() { const a = fid(SA), b = fid(SB); UI.setMeter('fa', fmt(Math.max(0, a) * 100, 0) + '%', a); UI.setMeter('fb', fmt(Math.max(0, b) * 100, 0) + '%', b); },
+    demo() { block = [1, 1, 1, 1, 1, 1, 1, 1]; this.paint(); this.bestSt = 0; this.run(); },
   };
   return L;
 })());
