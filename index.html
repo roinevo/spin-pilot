@@ -77,6 +77,9 @@ canvas.plot{width:100%;height:140px;display:block;border-radius:10px;background:
 .tc{min-width:30px;height:28px;border-radius:7px;border:1px solid #2a3a55;background:#111a2b;color:var(--txt);font:600 13px inherit;font-family:inherit;cursor:pointer;padding:0 5px}
 .tc sub{font-size:9px;opacity:.85}
 .tc.px{border-color:#7a5a1f;color:var(--gold)} .tc.py{border-color:#2b6f8a;color:var(--cyan)} .tc.tw{border-style:dashed;color:var(--dim);background:transparent}
+details.about{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:#0a1120}
+details.about summary{cursor:pointer;color:var(--cyan);font-size:14px;font-weight:600}
+details.about p{font-size:13.5px;margin:6px 0;color:#b9c6da}
 /* overlay */
 #overlay{position:fixed;inset:0;background:#03050acc;backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center;
   z-index:10;padding:14px;overflow-y:auto}
@@ -296,6 +299,8 @@ function runSelfTests(log) {
   ok('free precession: +x -> +y after quarter period', near(PHYS.rotz([1,0,0], TAU*0.5*0.5), [0,1,0]));
   { let s = [0.3, -0.5, Math.sqrt(1-0.34)]; for (let i = 0; i < 50; i++) s = PHYS.pulse(s, i, 0.7, 0.05, 0.2);
     ok('rotations keep |s| = 1', Math.abs(PHYS.len(s) - 1) < 1e-12); }
+  { const off = 0.8, th = 2.3, s = PHYS.pulse([0,0,1], 0.4, th, 0, off), m = Math.hypot(1, off);
+    ok('detuned pulse follows the generalised Rabi formula', Math.abs((1 - s[2]) / 2 - Math.pow(Math.sin(th * m / 2), 2) / (m * m)) < 1e-12); }
   // 2. T2* definition
   { const e = PHYS.env({ sig: PHYS.sigFromT2s(2) }), ens = PHYS.ensemble(20000, e, rng, [0,-1,0]);
     for (const m of ens) PHYS.stepWait(m, e, 0, 2, rng);
@@ -339,6 +344,14 @@ function runSelfTests(log) {
     const cy = run([Y], [0,1,0]), cx = run([Y], [1,0,0]), xx = run(PHYS.XY8, [1,0,0]), xy = run(PHYS.XY8, [0,1,0]);
     ok('8% amplitude error: CPMG-Y keeps y but loses x', cy > 0.999 && cx < 0.9, 'y:' + cy.toFixed(3) + ' x:' + cx.toFixed(3));
     ok('8% amplitude error: XY8 keeps both', xx > 0.95 && xy > 0.95, 'x:' + xx.toFixed(3) + ' y:' + xy.toFixed(3)); }
+  // 7b. the numbers the levels are tuned on (so a physics change that breaks a level is caught here)
+  { const e = PHYS.env({ ouSig: PHYS.sigFromT2s(2), ouTau: 200 }), nmin = T => { for (let N = 0; N < 64; N++) if (PHYS.ddCoherence(PHYS.piTimes(N, T), T, e, 1600) >= 0.8) return N; return -1; };
+    const mins = [12, 40, 100].map(nmin);
+    ok('level 5 tuning: minimum pulses for 80% are 2 / 8 / 31', mins.join() === '2,8,31', mins.join());
+    const e6 = PHYS.env({ eps: 0.07, sig: PHYS.sigFromT2s(4) }), sc = axes => Math.min(...[[1,0,0],[0,1,0]].map(s0 => { const r = PHYS.mulberry(99), ens = PHYS.ensemble(300, e6, r, s0); let f = 0;
+      for (const m of ens) { PHYS.runSeq(PHYS.ddSeq(48, 48, axes), e6, m, r); f += PHYS.dot(m.s, s0); } return f / 300; }));
+    const a = sc([X]), b = sc(PHYS.XY4), c = sc(PHYS.XY8);
+    ok('level 6 tuning: CP fails, XY4 gets 2 stars, XY8 gets 3', a < 0.5 && b >= 0.8 && b < 0.97 && c >= 0.97, [a, b, c].map(v => v.toFixed(3)).join(' ')); }
   // 8. readout
   ok('readout contrast: dark = 70% of bright', Math.abs(PHYS.brightness(0) - 0.7) < 1e-12 && PHYS.brightness(1) === 1);
   { let s = 0; for (let i = 0; i < 400; i++) s += PHYS.counts(1, 1e5, rng); s /= 400;
@@ -566,7 +579,7 @@ const Sim = {
     this.ensColorScale = 2 * Math.hypot(env.sig, env.ouSig) || 1; this.hideTrail = false; this.hideArrow = false; this.visRate = 3.2; this.speed = 1; View.clearTrail();
   },
   setAll(s0) { for (const m of this.ens) m.s = s0.slice(); },
-  pulseStep(phi, dth) { for (const m of this.ens) PHYS.stepPulse(m, this.env, phi, dth); },
+  pulseStep(phi, dth) { for (const m of this.ens) PHYS.stepPulse(m, this.env, phi, dth); if (isFinite(this.env.rabi)) this.t += Math.abs(dth) / (2 * Math.PI * this.env.rabi); },
   waitStep(dt) { for (const m of this.ens) PHYS.stepWait(m, this.env, this.t, dt, this.rng); this.t += dt; },
   mean() { return PHYS.meanVec(this.ens); },
   coherence() { return PHYS.len(this.mean()); },
@@ -634,6 +647,8 @@ const Game = {
     const c = h('div', 'card');
     c.appendChild(h('h1', '', 'טייס <span>הספין</span>'));
     c.appendChild(h('p', '', 'לשלוט בספין אחד בתוך יהלום: לסובב, להקשיב, למדוד.'));
+    const tot = LEVELS.reduce((a, L) => a + (L.free ? 0 : Store.stars(L.id)), 0), max = 3 * LEVELS.filter(L => !L.free).length;
+    if (tot) c.appendChild(h('p', 'dim', '<span style="color:var(--gold)">★ ' + tot + ' / ' + max + '</span>' + (tot === max ? ' · כל הכוכבים. טיסה מושלמת!' : '')));
     const g = h('div', 'lvls');
     LEVEL_NAMES.forEach((nm, i) => {
       const L = LEVELS[i];
@@ -643,7 +658,9 @@ const Game = {
     });
     c.appendChild(g);
     if (this.lvl && !this.finished) { const r = h('div', 'row'); r.appendChild(UI.btn('להמשיך בשלב ' + (this.idx + 1), '', () => { UI.hide(); this.paused = false; })); c.appendChild(r); }
-    c.appendChild(h('p', 'dim', 'מרכז NV ביהלום · D = 2.87 GHz · γ = 28 GHz/T<br>אפשר לגרור את הכדור כדי לסובב את המבט.'));
+    const d = h('details', 'about', '<summary>מה זה מרכז NV?</summary><p>פגם זעיר ביהלום: אטום חנקן (N) ולידו מקום ריק (V). לאלקטרונים שלו יש ספין, שאפשר לאתחל ולקרוא באור, ולסובב במיקרוגל, אפילו בטמפרטורת החדר.</p><p>לייזר ירוק מאיר, והפגם זוהר באדום. במצב ' + K0 + ' הוא זוהר חזק, במצב ' + K1 + ' בערך 30% פחות. כך קוראים את הספין.</p><p dir="ltr" style="text-align:left">D = 2.87 GHz · γ = 28 GHz/T · T2* ≈ 1–5 µs · T2 ≈ 100s of µs</p>');
+    c.appendChild(d);
+    c.appendChild(h('p', 'dim', 'אפשר לגרור את הכדור כדי לסובב את המבט.'));
     UI.show(c);
   },
   start(i) {
@@ -918,6 +935,7 @@ LEVELS.push((() => {
       Game.after(1.6, () => this.ready());
     },
     demo() { auto = true; this.go(); },
+    space() { if (st === 'ready') this.go(); else this.fire(PI); },
     auto() { if (st === 'ready') { auto = true; this.go(); } },
   };
   return L;
@@ -1114,7 +1132,7 @@ LEVELS.push((() => {
     'XY8': () => ({ pre: [p(0.5, 0)], blk: [w(0.5), ...[0, 1, 0, 1, 1, 0, 1, 0].flatMap((a, i) => i ? [w(1), p(1, a)] : [p(1, a)]), w(0.5)], post: [p(0.5, 0)], N: 2 }),
   };
   let tl, sel, tau, tmax, E, pts, played, busy, plot, tlBox, scanTok = 0;
-  const env = () => PHYS.env({ d0: E.d0, sig: E.noise === 1 ? PHYS.sigFromT2s(2) : 0, ouSig: E.noise === 2 ? PHYS.sigFromT2s(2) : 0, ouTau: 200, acB: E.acF > 0 ? AC_B : 0, acF: E.acF || 1, eps: E.eps });
+  const env = () => PHYS.env({ d0: E.d0, sig: E.noise === 1 ? PHYS.sigFromT2s(2) : 0, ouSig: E.noise === 2 ? PHYS.sigFromT2s(2) : 0, ouTau: 200, acB: E.acF > 0 ? AC_B : 0, acF: E.acF || 1, eps: E.eps, rabi: E.rabi });
   function build(t) {
     const out = [], add = o => { if (o.k === 'p') out.push(PHYS.P(AXV[o.ax], o.th * PI)); else { const d = o.f * t, l = out[out.length - 1]; if (l && l.k === 'w') l.t += d; else out.push(PHYS.W(d)); } };
     tl.pre.forEach(add); for (let i = 0; i < tl.N; i++) tl.blk.forEach(add); tl.post.forEach(add); return out;
@@ -1124,7 +1142,7 @@ LEVELS.push((() => {
     card: ['כל הכלים פתוחים: פולסים, המתנות, רעש, גל נסתר ושגיאות פולס.', 'לבנות רצף, לנגן אותו על הכדור, ולסרוק את τ כדי לראות את האות.', 'רעיון: להדליק גל AC, ולמצוא אותו עם XY8.'],
     learn: '',
     start() {
-      tl = PRESETS['הד'](); sel = 'blk'; tau = 2; tmax = 10; E = { d0: 0, noise: 1, acF: 0, eps: 0 }; pts = []; played = []; busy = false;
+      tl = PRESETS['הד'](); sel = 'blk'; tau = 2; tmax = 10; E = { d0: 0, noise: 1, acF: 0, eps: 0, rabi: Infinity }; pts = []; played = []; busy = false;
       UI.meter('coh', 'אורך החץ הממוצע', 'var(--cyan)'); UI.meter('p0', 'סיכוי ל-' + K0 + ' (בהיר)', 'var(--pink)'); UI.meter('ph', 'פוטונים שנספרו', 'var(--red)');
       const chipRow = (labels, fn, cls) => { const cs = labels.map((t, i) => { const c = h('button', 'chip ' + (cls || ''), t); c.onclick = () => { Snd.tick(); fn(i, t); }; return c; }); const r = UI.row(...cs); r._c = cs; return r; };
       chipRow(Object.keys(PRESETS), (i, t) => { if (busy) return; tl = PRESETS[t](); this.dirty(); });
@@ -1142,7 +1160,8 @@ LEVELS.push((() => {
       this.nz = chipRow(['בלי רעש', 'רעש קפוא', 'רעש איטי'], i => { E.noise = i; this.dirty(); }, 'sm');
       UI.kv('גל AC נסתר', 'kv-ac'); UI.add(slider(0, 2, 0.01, 0, v => { E.acF = v; this.dirty(); }));
       UI.kv('שגיאת עוצמה בפולסים', 'kv-eps'); UI.add(slider(0, 0.15, 0.005, 0, v => { E.eps = v; this.dirty(); }));
-      UI.add(h('p', 'sub', 'רעש קפוא: T2* = 2 µs. רעש איטי: אותו רוחב, זמן קורלציה 200 µs. גל AC: משרעת ' + AC_B * 1000 + ' kHz, פאזה אקראית. הפולסים עצמם מיידיים.'));
+      this.rb = chipRow(['פולסים מיידיים', 'Ω = 5 MHz', 'Ω = 1 MHz'], i => { E.rabi = [Infinity, 5, 1][i]; this.dirty(); }, 'sm');
+      UI.add(h('p', 'sub', 'רעש קפוא: T2* = 2 µs. רעש איטי: אותו רוחב, זמן קורלציה 200 µs. גל AC: משרעת ' + AC_B * 1000 + ' kHz, פאזה אקראית. עם תדר ראבי Ω סופי, הפולס נמשך זמן, וההסחה בתדר מטה את ציר הסיבוב שלו.'));
       View.setView(0.62, 0.55); this.dirty();
     },
     lab() { UI.set('kv-tau', fmt(tau, tmax > 10 ? 1 : 2) + ' µs'); plot.items[2].x = tau; },
@@ -1159,7 +1178,7 @@ LEVELS.push((() => {
       const grp = (key, open, close) => { const g = h('span', 'tg' + (sel === key ? ' sel' : '')); if (open) g.appendChild(h('i', '', '<bdo dir="ltr">' + open + '</bdo>')); tl[key].forEach((o, i) => g.appendChild(mk(o, tl[key], i))); if (close) g.appendChild(h('i', '', '<bdo dir="ltr">' + close + '</bdo>')); tlBox.appendChild(g); };
       grp('pre'); grp('blk', '(', ')×' + tl.N); grp('post');
       this.tabs._c.forEach((c, i) => c.classList.toggle('sel', ['pre', 'blk', 'post'][i] === sel));
-      this.nz._c.forEach((c, i) => c.classList.toggle('sel', i === E.noise)); this.rng._c.forEach((c, i) => c.classList.toggle('sel', [2, 10, 50][i] === tmax));
+      this.nz._c.forEach((c, i) => c.classList.toggle('sel', i === E.noise)); this.rb._c.forEach((c, i) => c.classList.toggle('sel', [Infinity, 5, 1][i] === E.rabi)); this.rng._c.forEach((c, i) => c.classList.toggle('sel', [2, 10, 50][i] === tmax));
     },
     play() {
       if (busy) return; busy = true; const seq = build(tau), t = tau; let A = 0, T = 0; seq.forEach(o => { if (o.k === 'p') A += Math.abs(o.th); else T += o.t; });
@@ -1198,7 +1217,7 @@ LEVELS.push((() => {
   if (!View.init($('#gl'))) { UI.show(h('div', 'card', '<h2>אין WebGL</h2><p>הדפדפן הזה לא מצליח להציג תלת־ממד.</p>')); return; }
   Sim.reset(PHYS.env(), 1, [0, 0, 1]);
   Game.demo = !!args.demo || !!args.play; Game.demoSteps = +args.demo || (args.play ? 20 : 6); Game.auto = !!args.play; Game.freeze = +args.freeze || 0; if (args.play) args.l = args.play;   // #play=N : the level plays itself to the end (integration test)   // #l=N&demo=K : scripted run, K sim steps per frame (for headless screenshots)
-  window.addEventListener('keydown', e => { if (e.code === 'Space' && Game.holdBtn && !Game.paused) { e.preventDefault(); if (!e.repeat) Game.holdBtn._down(); } });
+  window.addEventListener('keydown', e => { if (e.code !== 'Space' || Game.paused) return; if (Game.holdBtn) { e.preventDefault(); if (!e.repeat) Game.holdBtn._down(); } else if (Game.lvl && Game.lvl.space) { e.preventDefault(); if (!e.repeat) Game.lvl.space(); } });
   window.addEventListener('keyup', e => { if (e.code === 'Space' && Game.holdBtn) Game.holdBtn._up(); });
   if (args.l && LEVELS[+args.l - 1]) Game.start(+args.l - 1); else Game.menu();
   let last = performance.now();
