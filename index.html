@@ -6,6 +6,7 @@
 <title>טייס הספין</title>
 <meta name="description" content="משחק דפדפן: לשלוט בספין בודד של מרכז NV ביהלום">
 <meta name="theme-color" content="#05070d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='27' fill='%230b1326' stroke='%235c8dff' stroke-width='3'/%3E%3Cellipse cx='32' cy='32' rx='27' ry='9' fill='none' stroke='%235c8dff' stroke-width='1.5'/%3E%3Cpath d='M32 32 L44 12' stroke='%23ff4d8d' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
 /* ============ STYLE ============ */
 :root{
@@ -448,10 +449,10 @@ const View = (() => {
     const beam = (r, op) => { const L = 3.4, g = new THREE.CylinderGeometry(r, r, L, 10, 1, true); g.translate(0, L / 2, 0);
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3dff8a, transparent: true, opacity: op, blending: add, depthWrite: false, side: THREE.DoubleSide }));
       m.quaternion.setFromUnitVectors(UP, new THREE.Vector3(-0.72, -0.52, 0.46).normalize()); m.userData.op = op; scene.add(m); return m; };
-    laserA = beam(0.018, 0.95); laserB = beam(0.07, 0.22);
+    laserA = beam(0.013, 0.95); laserB = beam(0.055, 0.3);
     nvGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, color: 0xff3d6e, transparent: true, blending: add, depthWrite: false, depthTest: false })); scene.add(nvGlow);
     { const g = new THREE.BufferGeometry(); const p = new Float32Array(NPH * 3).fill(1e4); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-      photons = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.11, map: gt, color: 0xff4d7d, transparent: true, blending: add, depthWrite: false }));
+      photons = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.2, map: gt, color: 0xff3d6d, transparent: true, blending: add, depthWrite: false }));
       photons.frustumCulled = false; scene.add(photons);
       for (let i = 0; i < NPH; i++) { phVel.push(new THREE.Vector3()); phLife.push(0); } }
     // orbit by dragging
@@ -515,7 +516,7 @@ const View = (() => {
     laserA.visible = laserB.visible = on > 0.01; laserA.material.opacity = 0.95 * on; laserB.material.opacity = (0.2 + 0.06 * Math.sin(clock * 40)) * on;
     nvGlow.visible = on > 0.01; const gs = (0.5 + 1.2 * (bright - 0.7) / 0.3) * on; nvGlow.scale.set(0.5 + gs, 0.5 + gs, 1); nvGlow.material.opacity = 0.75 * on;
     const pa = photons.geometry.attributes.position.array;
-    phAcc += on * (bright - 0.55) * 260 * dt;
+    phAcc += on * (bright - 0.55) * 420 * dt;
     while (phAcc >= 1) { phAcc -= 1; const i = phNext; phNext = (phNext + 1) % NPH; const u = Math.random() * 2 - 1, t = Math.random() * 6.2832, q = Math.sqrt(1 - u * u);
       phVel[i].set(q * Math.cos(t), u, q * Math.sin(t)).multiplyScalar(1.6 + Math.random() * 1.2); phLife[i] = 1; pa[i*3] = pa[i*3+1] = pa[i*3+2] = 0; }
     for (let i = 0; i < NPH; i++) { if (phLife[i] <= 0) continue; phLife[i] -= dt * 0.9; pa[i*3] += phVel[i].x * dt; pa[i*3+1] += phVel[i].y * dt; pa[i*3+2] += phVel[i].z * dt; if (phLife[i] <= 0) pa[i*3] = 1e4; }
@@ -653,10 +654,10 @@ const Game = {
     const go = UI.btn('להתחיל', 'go', () => { UI.hide(); this.paused = false; Snd.good(); });
     const r = h('div', 'row'); r.appendChild(go); c.appendChild(r);
     UI.show(c);
-    if (this.demo) { UI.hide(); this.paused = false; if (L.demo) L.demo(); }
+    if (this.demo) { UI.hide(); this.paused = false; if (!this.auto && L.demo) L.demo(); }
   },
   finish(stars, line) {
-    const L = this.lvl; Store.setStars(L.id, stars); this.paused = true; Snd.humStop(); Snd.win();
+    const L = this.lvl; Store.setStars(L.id, stars); this.paused = true; if (this.auto) console.log('[play] ' + L.id + ' finished, stars=' + stars + ' :: ' + line); Snd.humStop(); Snd.win();
     const c = h('div', 'card');
     c.appendChild(h('h2', '', '<small>שלב ' + (this.idx + 1) + ' הושלם</small>' + L.name));
     c.appendChild(h('div', 'stars', '<b>' + '★'.repeat(stars) + '</b>' + '★'.repeat(3 - stars)));
@@ -677,8 +678,10 @@ const Game = {
   update(dt) {
     UI.tick(dt);
     if (this.paused || !this.lvl) return;
+    this.clock = (this.clock || 0) + dt; if (this.freeze && this.clock >= this.freeze) { this.paused = true; return; }   // &freeze=T : stop at game time T (screenshots)
     for (let i = this.timers.length - 1; i >= 0; i--) { const t = this.timers[i]; t.t -= dt; if (t.t <= 0) { this.timers.splice(i, 1); t.fn(); } }
     if (this.count) { this.count.t += dt; UI.setMeter('ph', Math.round(this.count.n * Math.min(1, this.count.t / this.count.dur)).toLocaleString('en'), Math.min(1, this.count.t / this.count.dur) * PHYS.brightness(this.count.P0)); }
+    if (this.auto && this.lvl.auto) this.lvl.auto();
     if (this.lvl.update) this.lvl.update(dt);
     Sim.update(dt);
   },
@@ -695,7 +698,7 @@ const SHOTS = 100000;                    // repetitions summed in one "measureme
 
 /* ---- levels 1+2: hold the microwave on, release on the target ---- */
 function pilotLevel(cfg) {
-  let idx, st, ang, errs, phi, tries, demoHold;
+  let idx, st, ang, errs, phi, tries, demoHold, strip, stripPts;
   const tgtVec = t => PHYS.pulse([0, 0, 1], t.phi, t.th);
   const L = Object.assign({
     start() {
@@ -712,6 +715,8 @@ function pilotLevel(cfg) {
       const setPhi = d => { if (st !== 'aim') return; phi = d * Math.PI / 180; if (this.sl) this.sl.value = d; if (this.chips) this.chips.forEach(c => c.classList.toggle('sel', c._d === d)); UI.set('kv-phi', d + '°'); Sim.drive = { phi, on: false }; };
       this.btn = UI.hold('להחזיק: מיקרוגל', 'big', () => this.down(), () => this.up()); UI.row(this.btn);
       UI.kv('משך הפולס', 'kv-dur');
+      if (cfg.strip) { strip = Plot({ x0: 1850, x1: 3250, y0: 0, y1: 1, xt: [[2100, 'כהה ≈ 2,100'], [3000, 'בהיר ≈ 3,000']], yt: [], xlab: 'פוטונים בכל מדידה (' + SHOTS.toLocaleString('en') + ' חזרות)', ylab: '', h: 74 }); stripPts = [];
+        strip.items = [{ type: 'v', x: 2100, color: '#6f7fb5' }, { type: 'v', x: 3000, color: '#ff4d8d' }, { type: 'pts', data: stripPts, color: '#ffd166', r: 3.2 }]; UI.add(strip.cv); }
       UI.add(h('p', 'sub', 'תדר ראבי ' + RABI_MHZ + ' MHz: פולס π נמשך 50 ns. כאן בהילוך איטי, שנייה אחת ≈ ' + fmt(50 / 2.2, 0) + ' ns.'));
       this.setPhi = setPhi; setPhi(phi * 180 / Math.PI); this.show();
     },
@@ -727,7 +732,8 @@ function pilotLevel(cfg) {
       const err = PHYS.angleBetween(Sim.ens[0].s, Sim.target) * 180 / Math.PI, good = err <= 20;
       if (good) { errs.push(err); UI.msg(err <= 6 ? 'מדויק! סטייה ' + fmt(err, 0) + '°' : 'קרוב. סטייה ' + fmt(err, 0) + '°', err <= 6 ? 'var(--green)' : 'var(--gold)'); Snd.good(); }
       else { UI.msg('רחוק מהמטרה (' + fmt(err, 0) + '°). לנסות שוב', 'var(--red)'); Snd.bad(); }
-      Game.after(0.7, () => Game.readout(SHOTS, () => {
+      Game.after(0.7, () => Game.readout(SHOTS, n => {
+        if (strip) stripPts.push([n, 0.25 + 0.5 * Math.random()]);
         if (good) idx++;
         if (idx >= cfg.targets.length) { const m = errs.reduce((a, b) => a + b, 0) / errs.length; Store.setBest(cfg.id, +m.toFixed(1), true);
           Game.finish(m <= 6 ? 3 : m <= 12 ? 2 : 1, 'סטייה ממוצעת: ' + fmt(m, 1) + '° · ניסיונות: ' + tries); }
@@ -741,16 +747,17 @@ function pilotLevel(cfg) {
         if (demoHold && ang >= cfg.targets[idx].th * 0.8) { demoHold = false; st = 'demo'; }
         if (ang > 6 * Math.PI) this.btn._up();
       }
-      const P0 = PHYS.p0(Sim.mean()); UI.setMeter('p0', fmt(P0, 2), P0);
+      const P0 = PHYS.p0(Sim.mean()); UI.setMeter('p0', fmt(P0, 2), P0); if (strip) strip.draw();
     },
     demo() { if (cfg.axis) this.setPhi(cfg.targets[0].phi * 180 / Math.PI); st = 'drive'; Sim.drive = { phi, on: true }; demoHold = true; },
+    auto() { if (st === 'aim') { if (cfg.axis) this.setPhi(Math.round(cfg.targets[idx].phi * 180 / Math.PI)); this.btn._down(); } else if (st === 'drive' && ang >= cfg.targets[idx].th - 0.04) this.btn._up(); },
     stop() { Snd.humStop(); },
   }, cfg);
   return L;
 }
 const PI = Math.PI;
 const LEVELS = [
-  pilotLevel({ id: 'flip', name: 'להפוך את הספין', sub: 'פולס π',
+  pilotLevel({ id: 'flip', name: 'להפוך את הספין', sub: 'פולס π', strip: true,
     card: ['הספין מתחיל בצפון: המצב <b style="color:var(--pink)">' + K0 + '</b>, שזוהר תחת לייזר ירוק.', 'מיקרוגל מסובב אותו סביב ציר X. כל עוד מחזיקים את הכפתור, הספין מסתובב.', 'לשחרר בדיוק כשהחץ על העיגול הירוק.'],
     learn: 'משך הפולס קובע את זווית הסיבוב. מצפון לדרום: <b>פולס π</b>. עד קו המשווה: <b>פולס π/2</b>. הלייזר הירוק גם קורא את הספין וגם מחזיר אותו ל-' + K0 + '.',
     targets: [{ phi: 0, th: PI, name: 'הקוטב הדרומי, המצב הכהה' }, { phi: 0, th: PI / 2, name: 'קו המשווה: חצי בהיר, חצי כהה' }, { phi: 0, th: 3 * PI / 2, name: 'הצד השני של קו המשווה (דרך הדרום)' }] }),
@@ -775,7 +782,7 @@ function Plot(o) {
     g.font = '10.5px system-ui,Arial'; g.lineWidth = 1;
     g.strokeStyle = '#18233a'; g.fillStyle = '#7f90aa';
     g.textAlign = 'center'; g.textBaseline = 'top';
-    for (const x of o.xt) { g.beginPath(); g.moveTo(X(x), T); g.lineTo(X(x), hh - Bm); g.stroke(); g.fillText(String(x), X(x), hh - Bm + 4); }
+    for (const xx of o.xt) { const x = Array.isArray(xx) ? xx[0] : xx; g.beginPath(); g.moveTo(X(x), T); g.lineTo(X(x), hh - Bm); g.stroke(); g.fillText(Array.isArray(xx) ? xx[1] : String(x), X(x), hh - Bm + 4); }
     g.textAlign = 'right'; g.textBaseline = 'middle';
     for (const y of o.yt) { g.beginPath(); g.moveTo(L, Y(y)); g.lineTo(w - R, Y(y)); g.stroke(); g.fillText(String(y), L - 5, Y(y)); }
     g.fillStyle = '#9fb0c8'; g.textAlign = 'center'; g.textBaseline = 'top'; g.direction = 'rtl'; g.fillText(o.xlab || '', (L + w - R) / 2, hh - 13);
@@ -851,6 +858,7 @@ LEVELS.push((() => {
     },
     update() { const P0 = PHYS.p0(Sim.mean()); UI.setMeter('p0', fmt(P0, 2), P0); plot.draw(); },
     demo() { this.scan(); Game.after(2.2, () => { this.setGuess(delta * 1.01); tau = 1.7; sl.value = tau; this.run(); }); },
+    auto() { if (busy) return; if (pts.length < 6) this.scan(); else { this.setGuess(delta * 1.004); this.lock(); } },
   };
   return L;
 })());
@@ -906,6 +914,7 @@ LEVELS.push((() => {
       Game.after(1.6, () => this.ready());
     },
     demo() { auto = true; this.go(); },
+    auto() { if (st === 'ready') { auto = true; this.go(); } },
   };
   return L;
 })());
@@ -954,6 +963,7 @@ LEVELS.push((() => {
     },
     update() { const c = Sim.coherence(); UI.setMeter('coh', fmt(c * 100, 0) + '%', c); UI.setMeter('t', fmt(Sim.t, 1), Sim.t / ROUNDS[Math.min(r, 2)].T); plot.draw(); },
     demo() { r = 1; this.round(); pts.push([2, coh(2, 40)], [5, coh(5, 40)]); this.setN(8); this.run(); },
+    auto() { if (!busy && r < ROUNDS.length) { this.setN(ROUNDS[r].min); this.run(); } },
   };
   return L;
 })());
@@ -981,7 +991,7 @@ LEVELS.push((() => {
     card: ['במעבדה אין פולס מושלם. כאן כל פולס π מסובב 7% יותר מדי.', 'טעות קטנה, אבל אחרי 48 פולסים היא מצטברת. ואי אפשר לדעת מראש לאן הספין יצביע.', 'לבנות בלוק של 8 פולסים ששומר על שני מצבים שונים, A ו-B. לחיצה על משבצת מחליפה את הציר שלה.'],
     learn: 'כשכל הפולסים סביב אותו ציר (CPMG), רק ספין שמצביע לאורך הציר הזה שורד. החלפה בין X ל-Y (XY4) מבטלת את הטעות בסדר ראשון. XY8, כלומר XYXY ואחריו YXYX, מבטל גם את הסדר הבא: לכן הוא סוס העבודה של החישה הקוונטית.',
     start() {
-      env = PHYS.env({ eps: EPS, sig: PHYS.sigFromT2s(T2S) }); block = [0, 0, 0, 0, 0, 0, 0, 0]; busy = false; runs = 0; best = 0;
+      env = PHYS.env({ eps: EPS, sig: PHYS.sigFromT2s(T2S) }); block = [0, 0, 0, 0, 0, 0, 0, 0]; busy = false; runs = 0; best = 0; this.bestSt = 0;
       UI.meter('fa', 'מצב A (לאורך X) נשמר', '#ff9a5c'); UI.meter('fb', 'מצב B (לאורך Y) נשמר', '#6aa8ff');
       UI.add(h('p', 'goal', '<b>מטרה:</b> שגם A וגם B ישרדו 48 פולסים.'));
       chips = block.map((_, i) => { const c = h('button', 'chip'); c.style.minWidth = '0'; c.style.fontSize = '14px'; c.onclick = () => { if (busy) return; block[i] = (block[i] + 1) % 4; Snd.blip(500 + 90 * block[i], 0.05, 'triangle', 0.07); this.paint(); }; return c; });
@@ -1010,7 +1020,8 @@ LEVELS.push((() => {
     },
     end() { Store.setBest(this.id, +(best * 100).toFixed(1)); Game.finish(this.bestSt, 'השמירה הטובה ביותר: ' + fmt(best * 100, 1) + '% · הרצות: ' + runs); },
     update() { const a = fid(SA), b = fid(SB); UI.setMeter('fa', fmt(Math.max(0, a) * 100, 0) + '%', a); UI.setMeter('fb', fmt(Math.max(0, b) * 100, 0) + '%', b); },
-    demo() { block = [1, 1, 1, 1, 1, 1, 1, 1]; this.paint(); this.bestSt = 0; this.run(); },
+    demo() { block = [1, 1, 1, 1, 1, 1, 1, 1]; this.paint(); this.run(); },
+    auto() { if (!busy && !runs) { block = [0, 1, 0, 1, 1, 0, 1, 0]; this.paint(); this.run(); } },
   };
   return L;
 })());
@@ -1082,6 +1093,7 @@ LEVELS.push((() => {
     },
     update() { plot.draw(); },
     demo() { N = 32; this.paint(); this.scan(); Game.after(2.6, () => { mark = 0.5 / hidden.f; this.showMark(); }); },
+    auto() { if (busy || r >= 3) return; if (!pts.length) { N = 64; this.scan(); } else { mark = 0.5 / hidden.f; this.showMark(); this.guess(NUCLEI.indexOf(hidden)); } },
   };
   return L;
 })());
@@ -1181,7 +1193,7 @@ LEVELS.push((() => {
   Store.load(); UI.init();
   if (!View.init($('#gl'))) { UI.show(h('div', 'card', '<h2>אין WebGL</h2><p>הדפדפן הזה לא מצליח להציג תלת־ממד.</p>')); return; }
   Sim.reset(PHYS.env(), 1, [0, 0, 1]);
-  Game.demo = !!args.demo; Game.demoSteps = +args.demo || 6;   // #l=N&demo=K : scripted run, K sim steps per frame (for headless screenshots)
+  Game.demo = !!args.demo || !!args.play; Game.demoSteps = +args.demo || (args.play ? 20 : 6); Game.auto = !!args.play; Game.freeze = +args.freeze || 0; if (args.play) args.l = args.play;   // #play=N : the level plays itself to the end (integration test)   // #l=N&demo=K : scripted run, K sim steps per frame (for headless screenshots)
   window.addEventListener('keydown', e => { if (e.code === 'Space' && Game.holdBtn && !Game.paused) { e.preventDefault(); if (!e.repeat) Game.holdBtn._down(); } });
   window.addEventListener('keyup', e => { if (e.code === 'Space' && Game.holdBtn) Game.holdBtn._up(); });
   if (args.l && LEVELS[+args.l - 1]) Game.start(+args.l - 1); else Game.menu();
