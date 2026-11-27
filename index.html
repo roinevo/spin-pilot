@@ -45,7 +45,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overflow:hi
 .meter .lab b{color:var(--txt);font-variant-numeric:tabular-nums;direction:ltr}
 .meter .bar{height:5px;border-radius:3px;background:#182132;margin-top:4px;overflow:hidden;direction:ltr}
 .meter .bar i{display:block;height:100%;width:0;border-radius:3px}
-#hud-msg{top:58px;inset-inline:0;text-align:center;font-size:17px;font-weight:700;opacity:0;transition:opacity .25s;
+#seq{top:54px;inset-inline:10px;width:calc(100% - 20px);height:34px;opacity:0;transition:opacity .3s}
+#seq.on{opacity:1}
+#hud-msg{top:92px;inset-inline:0;text-align:center;font-size:17px;font-weight:700;opacity:0;transition:opacity .25s;
   text-shadow:0 0 14px #000,0 0 4px #000}
 #hud-msg.on{opacity:1}
 #hud-legend{bottom:8px;inset-inline-end:10px;color:var(--dim);font-size:11px;text-align:end;line-height:1.5}
@@ -121,6 +123,7 @@ details.about p{font-size:13.5px;margin:6px 0;color:#b9c6da}
       <div id="lvl-title"></div>
       <button class="ib" id="btn-snd" aria-label="צליל">♪</button>
     </div>
+    <canvas class="hud" id="seq"></canvas>
     <div class="hud" id="hud-msg"></div>
     <div class="hud" id="hud-read"></div>
     <div class="hud" id="hud-legend"><b>צפון <span dir="ltr">|0⟩</span> · בהיר</b><br><i>דרום <span dir="ltr">|−1⟩</span> · כהה</i></div>
@@ -378,7 +381,8 @@ const View = (() => {
   const UP = new THREE.Vector3(0, 1, 0);
   const NMAX = 240, TRAIL = 150, NPH = 180;
   let arrow, shaft, head, tipGlow, ensLines, ensPts, trail, driveGrp, driveMat, circMat, target, targetDot, laserA, laserB, nvGlow, photons;
-  let trailPts = [], phVel = [], phLife = [], phNext = 0, phAcc = 0, clock = 0;
+  let trailPts = [], phVel = [], phLife = [], phNext = 0, phAcc = 0, clock = 0, sparks, spVel = [], spLife = [], spNext = 0;
+  const NSP = 120;
 
   function glowTex(ring) {
     const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
@@ -473,6 +477,9 @@ const View = (() => {
       photons = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.2, map: gt, color: 0xff3d6d, transparent: true, blending: add, depthWrite: false }));
       photons.frustumCulled = false; scene.add(photons);
       for (let i = 0; i < NPH; i++) { phVel.push(new THREE.Vector3()); phLife.push(0); } }
+    { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NSP * 3).fill(1e4), 3));
+      sparks = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.12, map: gt, color: 0x6dffa8, transparent: true, blending: add, depthWrite: false, depthTest: false }));
+      sparks.frustumCulled = false; scene.add(sparks); for (let i = 0; i < NSP; i++) { spVel.push(new THREE.Vector3()); spLife.push(0); } }
     // orbit by dragging
     let drag = null;
     canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch (_) {} });
@@ -481,6 +488,9 @@ const View = (() => {
     V.ok = true; return true;
   };
   V.clearTrail = () => { trailPts = []; };
+  V.burst = (v, n) => { if (!V.ok) return; const p = B(v), pa = sparks.geometry.attributes.position.array;
+    for (let k = 0; k < (n || 40); k++) { const i = spNext; spNext = (spNext + 1) % NSP; const u = Math.random() * 2 - 1, t = Math.random() * 6.2832, q = Math.sqrt(1 - u * u);
+      spVel[i].set(q * Math.cos(t), u, q * Math.sin(t)).multiplyScalar(0.3 + Math.random() * 0.9); spLife[i] = 0.7 + 0.5 * Math.random(); pa[i*3] = p.x; pa[i*3+1] = p.y; pa[i*3+2] = p.z; } };
   V.setView = (a, e) => { az = a; el = e; };
 
   V.render = function (dt, S) {
@@ -539,6 +549,9 @@ const View = (() => {
       phVel[i].set(q * Math.cos(t), u, q * Math.sin(t)).multiplyScalar(1.6 + Math.random() * 1.2); phLife[i] = 1; pa[i*3] = pa[i*3+1] = pa[i*3+2] = 0; }
     for (let i = 0; i < NPH; i++) { if (phLife[i] <= 0) continue; phLife[i] -= dt * 0.9; pa[i*3] += phVel[i].x * dt; pa[i*3+1] += phVel[i].y * dt; pa[i*3+2] += phVel[i].z * dt; if (phLife[i] <= 0) pa[i*3] = 1e4; }
     photons.geometry.attributes.position.needsUpdate = true;
+    { const sa = sparks.geometry.attributes.position.array;
+      for (let i = 0; i < NSP; i++) { if (spLife[i] <= 0) continue; spLife[i] -= dt; spVel[i].multiplyScalar(1 - 2.2 * dt); sa[i*3] += spVel[i].x * dt; sa[i*3+1] += spVel[i].y * dt; sa[i*3+2] += spVel[i].z * dt; if (spLife[i] <= 0) sa[i*3] = 1e4; }
+      sparks.geometry.attributes.position.needsUpdate = true; }
     renderer.render(scene, cam);
   };
   return V;
@@ -581,14 +594,14 @@ const Sim = {
   reset(env, n, s0, showEns) {
     this.env = env; this.ens = PHYS.ensemble(n, env, this.rng, s0); this.t = 0; this.showEns = !!showEns;
     this.queue = []; this.qi = 0; this.qrem = null; this.onDone = null; this.drive = null; this.qDrive = null; this.laser = 0; this.target = null;
-    this.ensColorScale = 2 * Math.hypot(env.sig, env.ouSig) || 1; this.hideTrail = false; this.hideArrow = false; this.visRate = 3.2; this.speed = 1; View.clearTrail();
+    this.ensColorScale = 2 * Math.hypot(env.sig, env.ouSig) || 1; this.hideTrail = false; this.hideArrow = false; this.diagram = null; this.visRate = 3.2; this.speed = 1; View.clearTrail();
   },
   setAll(s0) { for (const m of this.ens) m.s = s0.slice(); },
   pulseStep(phi, dth) { for (const m of this.ens) PHYS.stepPulse(m, this.env, phi, dth); if (isFinite(this.env.rabi)) this.t += Math.abs(dth) / (2 * Math.PI * this.env.rabi); },
   waitStep(dt) { for (const m of this.ens) PHYS.stepWait(m, this.env, this.t, dt, this.rng); this.t += dt; },
   mean() { return PHYS.meanVec(this.ens); },
   coherence() { return PHYS.len(this.mean()); },
-  play(seq, cb) { this.queue = seq; this.qi = 0; this.qrem = null; this.onDone = cb || null; },
+  play(seq, cb) { this.queue = seq; this.qi = 0; this.qrem = null; this.onDone = cb || null; this.diagram = seq; this.dprog = 0; },
   busy() { return this.qi < this.queue.length; },
   update(dt) {
     let guard = 0;
@@ -598,8 +611,9 @@ const Sim = {
       if (op.k === 'p') { const d = Math.min(this.qrem, this.visRate * dt); this.pulseStep(op.phi, Math.sign(op.th) * d); this.qrem -= d; dt -= d / this.visRate; this.qDrive = { phi: op.phi, on: true }; }
       else { const d = Math.min(this.qrem, this.speed * dt); if (d > 0) this.waitStep(d); this.qrem -= d; dt -= d / this.speed; this.qDrive = null; }
       if (this.qrem <= 1e-9) { this.qi++; this.qrem = null; if (op.k === 'p') Snd.tick(); }
+      this.dprog = this.qi + (this.qrem == null ? 0 : 1 - this.qrem / ((op.k === 'p' ? Math.abs(op.th) : op.t) || 1));
     }
-    if (this.queue.length && this.qi >= this.queue.length) { this.queue = []; this.qi = 0; this.qDrive = null; const cb = this.onDone; this.onDone = null; if (cb) cb(); }
+    if (this.queue.length && this.qi >= this.queue.length) { this.dprog = this.queue.length; this.queue = []; this.qi = 0; this.qDrive = null; const cb = this.onDone; this.onDone = null; if (cb) cb(); }
   },
 };
 
@@ -639,6 +653,25 @@ const UI = {
   setMeter(id, text, frac) { const m = this.meters[id]; if (!m) return; if (m.b.textContent !== text) m.b.textContent = text; m.i.style.width = (100 * Math.max(0, Math.min(1, frac))).toFixed(1) + '%'; },
   msg(text, color, sec) { const e = $('#hud-msg'); e.innerHTML = ltrFix(text); e.style.color = color || '#fff'; e.classList.add('on'); this.msgT = sec || 1.6; },
   tick(dt) { if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) $('#hud-msg').classList.remove('on'); } },
+  // pulse-sequence diagram above the sphere: bars = pulses (height = angle, colour = axis), gaps = waits, line = now
+  drawSeq() {
+    const cv = $('#seq'), seq = Sim.diagram; cv.classList.toggle('on', !!seq); if (!seq) return;
+    const w = cv.clientWidth, hh = cv.clientHeight, r = Math.min(window.devicePixelRatio || 1, 2); if (!w) return;
+    if (cv.width !== Math.round(w * r)) { cv.width = Math.round(w * r); cv.height = Math.round(hh * r); }
+    const g = cv.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, hh);
+    let np = 0, T = 0; for (const o of seq) { if (o.k === 'p') np++; else T += o.t; }
+    const pw = Math.max(1.5, Math.min(9, w * 0.45 / Math.max(np, 1))), free = w - 2 - np * pw, base = hh - 5;
+    g.strokeStyle = '#3a4a66'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, base + 0.5); g.lineTo(w, base + 0.5); g.stroke();
+    let x = 1, cur = 1; const prog = Sim.dprog || 0;
+    seq.forEach((o, i) => {
+      const dx = o.k === 'p' ? pw : (T > 0 ? free * o.t / T : 0);
+      if (o.k === 'p') { const c = Math.cos(o.phi), ht = (hh - 9) * Math.min(1, Math.abs(o.th) / Math.PI);
+        g.fillStyle = Math.abs(c) > 0.7 ? (c > 0 ? '#ffd166' : '#b8862b') : (Math.sin(o.phi) > 0 ? '#5cd6ff' : '#2f8fb5'); g.fillRect(x, base - ht, Math.max(1, pw - (pw > 3 ? 1 : 0)), ht); }
+      if (prog >= i + 1) cur = x + dx; else if (prog > i) cur = x + dx * (prog - i);
+      x += dx;
+    });
+    g.fillStyle = '#ffffff'; g.fillRect(Math.min(w - 1.5, cur), 0, 1.5, hh);
+  },
   title(t, sub) { $('#lvl-title').innerHTML = ltrFix(t + (sub ? '<small>' + sub + '</small>' : '')); },
   show(card) { this.overlay.innerHTML = ''; this.overlay.appendChild(card); this.overlay.classList.add('on'); this.overlay.scrollTop = 0; },
   hide() { this.overlay.classList.remove('on'); this.overlay.innerHTML = ''; },
@@ -757,7 +790,7 @@ function pilotLevel(cfg) {
     up() {
       if (st !== 'drive') return; st = 'judge'; Snd.humStop(); const dur = ang / (2 * Math.PI) * 1000 / RABI_MHZ; Sim.drive = { phi, on: false }; this.btn.disabled = true; tries++;
       const err = PHYS.angleBetween(Sim.ens[0].s, Sim.target) * 180 / Math.PI, good = err <= 20;
-      if (good) { errs.push(err); UI.msg(err <= 6 ? 'מדויק! סטייה ' + fmt(err, 0) + '°' : 'קרוב. סטייה ' + fmt(err, 0) + '°', err <= 6 ? 'var(--green)' : 'var(--gold)'); Snd.good(); }
+      if (good) { View.burst(Sim.target, err <= 6 ? 60 : 25); errs.push(err); UI.msg(err <= 6 ? 'מדויק! סטייה ' + fmt(err, 0) + '°' : 'קרוב. סטייה ' + fmt(err, 0) + '°', err <= 6 ? 'var(--green)' : 'var(--gold)'); Snd.good(); }
       else { UI.msg('רחוק מהמטרה (' + fmt(err, 0) + '°). לנסות שוב', 'var(--red)'); Snd.bad(); }
       Game.after(0.7, () => Game.readout(SHOTS, n => {
         if (strip) stripPts.push([dur, n]);
@@ -1228,7 +1261,7 @@ LEVELS.push((() => {
   window.addEventListener('keyup', e => { if (e.code === 'Space' && Game.holdBtn) Game.holdBtn._up(); });
   if (args.l && LEVELS[+args.l - 1]) Game.start(+args.l - 1); else Game.menu();
   let last = performance.now();
-  (function frame(now) { const dt = Game.demo ? 1 / 30 : Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; for (let k = 0; k < (Game.demo ? Game.demoSteps : 1); k++) Game.update(dt); View.render(dt, Sim); requestAnimationFrame(frame); })(last);
+  (function frame(now) { UI.drawSeq(); const dt = Game.demo ? 1 / 30 : Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; for (let k = 0; k < (Game.demo ? Game.demoSteps : 1); k++) Game.update(dt); View.render(dt, Sim); requestAnimationFrame(frame); })(last);
 })();
 
 </script>
