@@ -19,14 +19,14 @@
   --green:#3dff8a; --pink:#ff4d8d; --cyan:#5cd6ff; --gold:#ffd166; --red:#ff6b6b;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overflow:hidden;
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overflow:hidden;overscroll-behavior:none;
   font-family:"Rubik","Heebo","Assistant","Segoe UI",system-ui,-apple-system,Arial,sans-serif;
   -webkit-user-select:none;user-select:none;touch-action:manipulation}
 #app{position:fixed;inset:0;display:flex;flex-direction:column}
 #stage{position:relative;flex:1 1 auto;min-height:0;
   background:radial-gradient(ellipse at 50% 45%,#101a2e 0%,#070b14 55%,#04060b 100%)}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#panel{flex:0 0 auto;max-height:57%;overflow-y:auto;background:linear-gradient(#0d131e,#090d15);
+#panel{flex:0 0 auto;max-height:57%;overflow-y:auto;overscroll-behavior:contain;background:linear-gradient(#0d131e,#090d15);
   border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));}
 @media (min-width:860px){
   #app{flex-direction:row}
@@ -787,11 +787,11 @@ const SHOTS = 100000;                    // repetitions summed in one "measureme
 
 /* ---- levels 1+2: hold the microwave on, release on the target ---- */
 function pilotLevel(cfg) {
-  let idx, st, ang, errs, phi, tries, demoHold, strip, stripPts;
+  let idx, st, ang, errs, phi, tries, demoHold, strip, stripPts, idle = 0;
   const tgtVec = t => PHYS.pulse([0, 0, 1], t.phi, t.th);
   const L = Object.assign({
     start() {
-      Sim.reset(PHYS.env(), 1, [0, 0, 1]); idx = 0; st = 'aim'; ang = 0; errs = []; phi = cfg.phi0 || 0; tries = 0; demoHold = false;
+      Sim.reset(PHYS.env(), 1, [0, 0, 1]); idx = 0; st = 'aim'; ang = 0; errs = []; phi = cfg.phi0 || 0; tries = 0; demoHold = false; idle = 0;
       UI.meter('p0', 'סיכוי ל-' + K0 + ' (בהיר)', 'var(--pink)'); UI.meter('ph', 'פוטונים שנספרו', 'var(--red)');
       this.goal = UI.add(h('p', 'goal'));
       this.dots = UI.add(h('div', 'dots', cfg.targets.map(() => '<i></i>').join('')));
@@ -837,6 +837,7 @@ function pilotLevel(cfg) {
         if (demoHold && ang >= cfg.targets[idx].th * 0.8) { demoHold = false; st = 'demo'; }
         if (ang > 6 * Math.PI) this.btn._up();
       }
+      if (st === 'aim' && !tries) { idle += dt; if (idle > 7) { idle = -8; UI.msg('להחזיק את הכפתור הצהוב, ולשחרר על העיגול הירוק', 'var(--gold)', 3); } }
       const P0 = PHYS.p0(Sim.mean()); UI.setMeter('p0', fmt(P0, 2), P0); if (strip) strip.draw();
     },
     demo() { if (cfg.axis) this.setPhi(cfg.targets[0].phi * 180 / Math.PI); st = 'drive'; Sim.drive = { phi, on: true }; demoHold = true; },
@@ -1143,7 +1144,7 @@ LEVELS.push((() => {
   // Coupling chosen per nucleus so that the accumulated phase 4*b*N*tau is 3 rad at N=64 on resonance: the signal J0(phase)
   // then falls monotonically with N (0.97, 0.86, 0.51, -0.26 for N = 8..64) instead of overshooting. b = 3 f / 128 (7.5-30 kHz).
   const bOf = n => 3 * n.f / 128;
-  let order, r, wrong, N, pts, old, mark, zoom, busy, plot, hidden, named;
+  let order, r, wrong, N, pts, old, mark, zoom, busy, plot, hidden, named, scans = 0;
   const sig = (tau, n) => PHYS.acSignal(PHYS.piTimes(n, n * tau), n * tau, bOf(hidden), hidden.f);
   const L = {
     id: 'sense', name: 'האזנה לגל נסתר', sub: 'חישה קוונטית',
@@ -1192,13 +1193,17 @@ LEVELS.push((() => {
             Sim.diagram = [PHYS.P(PHYS.X, PI / 2), ...PHYS.ddSeq(n, n * tau, PHYS.XY8), PHYS.P(PHYS.X, PI / 2)]; Sim.dprog = 1e9; Sim.dScale = n * X1;
             UI.setMeter('coh', fmt(Math.max(0, s) * 100, 0) + '%', s); UI.setMeter('tau', fmt(tau, 3), (tau - a) / (b - a)); if (i % 6 === 0) Snd.blip(300 + 600 * Math.max(0, s), 0.04, 'sine', 0.035); }
         }
-        if (i <= NPT) Game.after(0.03, step); else { busy = false; this.bScan.disabled = false; }
+        if (i <= NPT) Game.after(0.03, step); else { busy = false; this.bScan.disabled = false; scans++;
+          let mn = 1; for (let q = 0; q <= 400; q++) mn = Math.min(mn, sig(a + (b - a) * q / 400, n));      // true depth of the deepest dip in this window
+          if ((1 - mn) / 2 * PHYS.CONTRAST < 0.035) UI.msg(n < 64 ? 'לא רואים שקע ברור? לנסות יותר פולסים' : 'אין שקע בחלון הזה. לחזור לתצוגה מלאה', 'var(--gold)', 2.6);
+          else if (mark == null && scans >= 1) UI.msg('יש שקע: ללחוץ עליו בגרף', 'var(--cyan)', 2.2); }
       };
       step();
     },
     guess(i) {
       if (busy) return; if (mark == null) { UI.msg('קודם לסרוק ולסמן את השקע', 'var(--gold)'); Snd.bad(); return; }
-      if (NUCLEI[i] !== hidden) { wrong++; UI.msg('לא ' + NUCLEI[i].name + '. לבדוק שוב את התדר', 'var(--red)', 2); Snd.bad(); return; }
+      if (NUCLEI[i] !== hidden) { wrong++; const near = Math.abs(0.5 / mark - hidden.f) / hidden.f < 0.08 || Math.abs(1.5 / mark - hidden.f) / hidden.f < 0.08;
+        UI.msg('לא ' + NUCLEI[i].name + '. ' + (near ? 'קרוב: זום ויותר פולסים יפרידו' : 'לבדוק שוב את התדר'), 'var(--red)', 2.4); Snd.bad(); return; }
       named.push(hidden.name); UI.msg('נכון: ' + hidden.name + ', ' + fmt(hidden.f, 3) + ' MHz', 'var(--green)', 1.8); Snd.good(); r++; busy = true;
       Game.after(1.6, () => { busy = false; if (r >= 3) Game.finish(Math.max(1, 3 - wrong), 'זוהו: ' + named.join(', ') + ' · טעויות: ' + wrong); else this.round(); });
     },
@@ -1358,6 +1363,7 @@ LEVELS.push((() => {
   Sim.reset(PHYS.env(), 1, [0, 0, 1]);
   Game.demo = !!args.demo || !!args.play; Game.demoSteps = +args.demo || (args.play ? 20 : 6); Game.auto = !!args.play; Game.freeze = +args.freeze || 0; if (args.play) args.l = args.play;   // #play=N : the level plays itself to the end (integration test)   // #l=N&demo=K : scripted run, K sim steps per frame (for headless screenshots)
   window.addEventListener('keydown', e => { if (e.code !== 'Space' || Game.paused) return; if (Game.holdBtn) { e.preventDefault(); if (!e.repeat) Game.holdBtn._down(); } else if (Game.lvl && Game.lvl.space) { e.preventDefault(); if (!e.repeat) Game.lvl.space(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (Game.holdBtn) Game.holdBtn._up(); Snd.humStop(); } });
   window.addEventListener('keyup', e => { if (e.code === 'Space' && Game.holdBtn) Game.holdBtn._up(); });
   if (args.l && LEVELS[+args.l - 1]) Game.start(+args.l - 1); else Game.menu();
   let last = performance.now();
