@@ -114,6 +114,7 @@ details.about p{font-size:13.5px;margin:6px 0;color:#b9c6da}
 .lvl .st{color:var(--gold);font-size:12px;letter-spacing:2px;direction:ltr;display:block;text-align:end}
 .lvl:disabled{opacity:.35}
 .lvl:not(:disabled):hover{border-color:var(--cyan)}
+.lvl:last-child:nth-child(odd){grid-column:1/-1}
 .stars{font-size:44px;letter-spacing:8px;text-align:center;color:#2a3550;direction:ltr;margin:4px 0}
 .stars b{color:var(--gold);text-shadow:0 0 18px #ffd16699;font-weight:400}
 .learn{border-inline-start:3px solid var(--green);padding:6px 10px;background:#0c1a17;border-radius:6px;font-size:14.5px!important}
@@ -884,18 +885,18 @@ function slider(min, max, step, val, fn) { const s = h('input'); s.type = 'range
 /* ---- level 3: Ramsey fringes -> hidden detuning -> magnetic field ---- */
 LEVELS.push((() => {
   const T2S = 3, TMAX = 4;
-  let delta, env, pts, guess, tau, busy, plot, sl;
+  let delta, env, pts, guess, tau, busy, plot, sl, rnd, res;
+  // round 2: the fringe period (4-10 us) is longer than T2*, so less than one oscillation survives: T2* limits the smallest field
+  const RND = [{ lo: 0.5, hi: 1.5, tol: [1.5, 4, 10], g0: 0.9 }, { lo: 0.1, hi: 0.25, tol: [5, 12, 25], g0: 0.5 }];
   const model = (d, t) => PHYS.brightness(0.5 * (1 - Math.exp(-(t / T2S) * (t / T2S)) * Math.cos(2 * PI * d * t)));
   const L = {
     id: 'ramsey', name: 'רמזי', sub: 'למדוד שדה מגנטי',
     card: ['שדה מגנטי קטן לאורך ציר ה-NV מזיז את תדר הספין ב-δ = γ·B. על קו המשווה הספין מסתובב בקצב δ, כמו מחוג.', 'רמזי: פולס π/2, המתנה τ, שוב π/2, ולייזר. הפלואורסנציה מתנדנדת עם τ.', 'למצוא את δ מתוך התנודות, וכך למדוד את השדה.'],
-    learn: 'זמן המחזור של תנודות רמזי הוא 1/δ, והשדה הוא B = δ/γ, עם γ = 28 kHz/µT. התנודות דועכות אחרי T2*: בשלב הבא רואים למה.',
+    learn: 'זמן המחזור של תנודות רמזי הוא 1/δ, והשדה הוא B = δ/γ, עם γ = 28 kHz/µT. שדה חלש נותן תנודה איטית, ואם היא איטית מ-T2* כמעט לא רואים אותה: T2* קובע כמה חלש השדה שאפשר למדוד. בשלב הבא רואים מאיפה T2* מגיע.',
     start() {
-      delta = Math.round((0.3 + 1.2 * Math.random()) * 1000) / 1000;
-      env = PHYS.env({ d0: delta, sig: PHYS.sigFromT2s(T2S) });
-      Sim.reset(env, 70, [0, 0, 1], true); pts = []; guess = 0.9; tau = 1; busy = false;
+      rnd = 0; res = []; pts = []; tau = 1; busy = false; guess = RND[0].g0;
       UI.meter('p0', 'סיכוי ל-' + K0 + ' (בהיר)', 'var(--pink)'); UI.meter('ph', 'פוטונים שנספרו', 'var(--red)');
-      UI.add(h('p', 'goal', '<b>למצוא את δ:</b> למדוד, ואז להתאים את העקומה הצהובה לנקודות.'));
+      this.goal = UI.add(h('p', 'goal'));
       plot = Plot({ x0: 0, x1: TMAX, y0: 0.64, y1: 1.06, xt: [0, 1, 2, 3, 4], yt: [0.7, 0.85, 1], xlab: 'τ (µs)', ylab: 'פלואורסנציה (בהיר = 1)' });
       plot.items = [{ type: 'curve', fn: t => model(guess, t), color: '#ffd166', dash: [4, 3] }, { type: 'pts', data: pts, color: '#ff4d8d' }, { type: 'v', x: tau, color: '#5cd6ff66' }];
       UI.add(plot.cv);
@@ -903,11 +904,17 @@ LEVELS.push((() => {
       plot.onpick = x => { tau = Math.round(x * 50) / 50; sl.value = tau; plot.items[2].x = tau; UI.set('kv-tau', fmt(tau, 2) + ' µs'); };
       UI.kv('זמן המתנה τ', 'kv-tau'); UI.add(sl);
       this.bRun = UI.btn('להריץ', '', () => this.run()); this.bScan = UI.btn('סריקה מהירה', '', () => this.scan()); UI.row(this.bRun, this.bScan);
-      UI.kv('הניחוש: δ', 'kv-d'); UI.add(slider(0.1, 2, 0.002, guess, v => this.setGuess(v)));
+      UI.kv('הניחוש: δ', 'kv-d'); UI.add(this.gs = slider(0.05, 2, 0.001, guess, v => this.setGuess(v)));
       UI.kv('השדה: B = δ/γ', 'kv-b');
       UI.row(UI.btn('לנעול ניחוש', 'go', () => this.lock()));
       UI.add(h('p', 'sub', 'כל נקודה: ' + SHOTS.toLocaleString('en') + ' חזרות. האנסמבל על הכדור: חזרות שונות עם רעש מעט שונה (T2* = ' + T2S + ' µs).'));
-      UI.set('kv-tau', fmt(tau, 2) + ' µs'); this.setGuess(guess);
+      UI.set('kv-tau', fmt(tau, 2) + ' µs'); this.round();
+    },
+    round() {
+      const R = RND[rnd]; delta = Math.round((R.lo + (R.hi - R.lo) * Math.random()) * 1000) / 1000;
+      env = PHYS.env({ d0: delta, sig: PHYS.sigFromT2s(T2S) }); Sim.reset(env, 70, [0, 0, 1], true); pts.length = 0; this.lockUI(false);
+      this.goal.innerHTML = ltrFix(rnd === 0 ? '<b>שדה 1/2:</b> למדוד, ואז להתאים את העקומה הצהובה לנקודות.' : '<b>שדה 2/2:</b> שדה חלש בהרבה. התנודה איטית מ-T2*, וצריך להתאים בזהירות.');
+      this.gs.value = R.g0; this.setGuess(R.g0);
     },
     setGuess(v) { guess = v; UI.set('kv-d', fmt(v, 3) + ' MHz'); UI.set('kv-b', fmt(v / PHYS.GAMMA, 1) + ' µT'); },
     lockUI(b) { busy = b; this.bRun.disabled = this.bScan.disabled = b; },
@@ -926,14 +933,16 @@ LEVELS.push((() => {
     },
     lock() {
       if (pts.length < 6) { UI.msg('קודם למדוד כמה נקודות', 'var(--gold)'); Snd.bad(); return; }
-      const err = Math.abs(guess - delta) / delta * 100;
-      if (err > 10) { UI.msg('העקומה עדיין לא יושבת על הנקודות', 'var(--red)'); Snd.bad(); return; }
-      Store.setBest(this.id, +err.toFixed(2), true);
-      Game.finish(err < 1.5 ? 3 : err < 4 ? 2 : 1, 'האמת: δ = ' + fmt(delta, 3) + ' MHz, כלומר B = ' + fmt(delta / PHYS.GAMMA, 1) + ' µT. טעות: ' + fmt(err, 1) + '%');
+      if (busy) return; const err = Math.abs(guess - delta) / delta * 100, tol = RND[rnd].tol;
+      if (err > tol[2]) { UI.msg('העקומה עדיין לא יושבת על הנקודות', 'var(--red)'); Snd.bad(); return; }
+      res.push({ err, st: err < tol[0] ? 3 : err < tol[1] ? 2 : 1, d: delta }); Snd.good();
+      if (++rnd < RND.length) { UI.msg('B = ' + fmt(delta / PHYS.GAMMA, 1) + ' µT. טעות ' + fmt(err, 1) + '%', 'var(--green)', 2.2); this.lockUI(true); Game.after(2.0, () => this.round()); return; }
+      Store.setBest(this.id, +(res[0].err + res[1].err).toFixed(2), true);
+      Game.finish(Math.min(res[0].st, res[1].st), 'השדות: ' + res.map(q => fmt(q.d / PHYS.GAMMA, 1) + ' µT (טעות ' + fmt(q.err, 1) + '%)').join(' · '));
     },
     update() { const P0 = PHYS.p0(Sim.mean()); UI.setMeter('p0', fmt(P0, 2), P0); plot.draw(); },
     demo() { this.scan(); Game.after(2.2, () => { this.setGuess(delta * 1.01); tau = 1.7; sl.value = tau; this.run(); }); },
-    auto() { if (busy) return; if (pts.length < 6) this.scan(); else { this.setGuess(delta * 1.004); this.lock(); } },
+    auto() { if (busy || rnd >= RND.length) return; if (pts.length < 6) this.scan(); else { this.setGuess(delta * 1.004); this.lock(); } },
   };
   return L;
 })());
