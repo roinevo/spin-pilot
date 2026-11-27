@@ -723,7 +723,7 @@ const Game = {
     this.idx = i; const L = this.lvl = LEVELS[i]; this.paused = true; this.finished = false; this.clock = 0;
     UI.clear(); View.setView(0.62, 0.30); UI.title((i + 1) + '. ' + L.name, L.sub); L.start();
     const c = h('div', 'card');
-    c.appendChild(h('h2', '', '<small>שלב ' + (i + 1) + '</small>' + L.name));
+    c.appendChild(h('h2', '', '<small>' + (L.id === 'race' ? 'בונוס' : 'שלב ' + (i + 1)) + '</small>' + L.name));
     L.card.forEach(t => c.appendChild(h('p', '', t)));
     const go = UI.btn('להתחיל', 'go', () => { UI.hide(); this.paused = false; Snd.good(); });
     const r = h('div', 'row'); r.appendChild(go); c.appendChild(r);
@@ -764,7 +764,7 @@ const Game = {
 /* ============================ LEVELS ================================== */
 const LEVEL_NAMES = [
   ['להפוך את הספין', 'פולס π'], ['לקו המשווה', 'פולס π/2 ופאזה'], ['רמזי', 'למדוד שדה מגנטי'], ['המניפה', 'T2* והד ספין'],
-  ['לשרוד יותר', 'CPMG'], ['פולסים לא מושלמים', 'רצפים עמידים'], ['האזנה לגל נסתר', 'חישה קוונטית'], ['מעבדה חופשית', 'ארגז חול'],
+  ['לשרוד יותר', 'CPMG'], ['פולסים לא מושלמים', 'רצפים עמידים'], ['האזנה לגל נסתר', 'חישה קוונטית'], ['מעבדה חופשית', 'ארגז חול'], ['טיסת מבחן', 'בונוס: 60 שניות'],
 ];
 const RABI_MHZ = 10;                     // Rabi frequency used for the labels: a pi pulse lasts 50 ns
 const PILOT_RATE = Math.PI / 2.2;        // on screen a pi pulse takes 2.2 s
@@ -1261,6 +1261,49 @@ LEVELS.push((() => {
     },
     update() { const c = Sim.coherence(), P0 = PHYS.p0(Sim.mean()); UI.setMeter('coh', fmt(c * 100, 0) + '%', c); UI.setMeter('p0', fmt(P0, 2), P0); plot.draw(); },
     demo() { tl = PRESETS['XY8'](); E.acF = 0.5; E.noise = 2; tmax = 2; tau = 1; this.sT.value = 0.5; this.dirty(); this.scan(); },
+  };
+  return L;
+})());
+
+/* ---- bonus: time attack. random targets anywhere on the sphere, 60 seconds ---- */
+LEVELS.push((() => {
+  const TIME = 60, RATE = PI / 1.5, STEP = 15;
+  let phi, st, ang, score, hits, combo, tLeft, tgt, started, last;
+  const L = {
+    id: 'race', name: 'טיסת מבחן', sub: '60 שניות',
+    card: ['מטרות אקראיות על כל הכדור. הפאזה בוחרת את הכיוון, משך הפולס את המרחק.', 'העיגול המקווקו מראה את המסלול: לסובב את הפאזה עד שהוא עובר דרך המטרה, ואז להחזיק.', '60 שניות. פגיעות רצופות שוות יותר.'],
+    learn: 'כל נקודה על כדור בלוך היא מצב קוונטי אחר של הספין, וכל אחת מהן במרחק פולס אחד מהקוטב. זו השליטה המלאה בקיוביט בודד.',
+    start() {
+      Sim.reset(PHYS.env(), 1, [0, 0, 1]); phi = 0; st = 'aim'; ang = 0; score = 0; hits = 0; combo = 0; tLeft = TIME; started = false; last = -1;
+      UI.meter('time', 'זמן שנותר (שניות)', 'var(--gold)'); UI.meter('score', 'ניקוד', 'var(--green)');
+      UI.add(h('p', 'goal', '<b>לפגוע בכמה שיותר מטרות.</b> השעון מתחיל בלחיצה הראשונה.'));
+      const chips = [['X', 0], ['Y', 90], ['−X', 180], ['−Y', 270]].map(([n, d]) => { const c = h('button', 'chip', n); c.onclick = () => { Snd.tick(); this.setPhi(d); }; c._d = d; return c; });
+      this.chips = chips; UI.row(...chips);
+      this.sl = slider(0, 360 - STEP, STEP, 0, v => this.setPhi(v)); UI.add(this.sl); UI.kv('פאזת המיקרוגל', 'kv-phi');
+      this.btn = UI.hold('להחזיק: מיקרוגל', 'big', () => this.down(), () => this.up()); UI.row(this.btn);
+      UI.kv('רצף פגיעות', 'kv-combo'); const b = Store.best(this.id); UI.kv('שיא', 'kv-best'); UI.set('kv-best', b == null ? '–' : String(b));
+      this.setPhi(0); this.next();
+    },
+    setPhi(d) { if (st === 'drive') { this.sl.value = Math.round(phi * 180 / PI); return; } phi = d * PI / 180; this.sl.value = d; this.chips.forEach(c => c.classList.toggle('sel', c._d === d)); UI.set('kv-phi', d + '°'); Sim.drive = { phi, on: false }; },
+    next() { let k; do { k = Math.floor(Math.random() * (360 / STEP)); } while (k === last); last = k; tgt = { phi: k * STEP * PI / 180, th: (40 + 120 * Math.random()) * PI / 180 }; Sim.target = PHYS.pulse([0, 0, 1], tgt.phi, tgt.th); },
+    down() { if (st !== 'aim') return; st = 'drive'; started = true; ang = 0; Sim.drive = { phi, on: true }; Snd.humStart(); View.clearTrail(); },
+    up() {
+      if (st !== 'drive') return; Snd.humStop(); Sim.drive = { phi, on: false };
+      const err = PHYS.angleBetween(Sim.ens[0].s, Sim.target) * 180 / PI;
+      if (err <= 15) { const p = Math.round(100 - 4 * err) + 10 * Math.min(combo, 5); score += p; hits++; combo++; View.burst(Sim.target, 45); UI.msg('+' + p, err <= 6 ? 'var(--green)' : 'var(--gold)', 0.7); Snd.good(); this.next(); }
+      else { combo = 0; UI.msg('החטאה: ' + fmt(err, 0) + '°', 'var(--red)', 0.7); Snd.bad(); }
+      st = 'wait'; Game.after(0.25, () => { if (st !== 'wait') return; Sim.setAll([0, 0, 1]); View.clearTrail(); st = 'aim'; });
+    },
+    update(dt) {
+      if (st === 'drive') { const d = RATE * dt; Sim.pulseStep(phi, d); ang += d; Snd.humSet(110 + 40 * (ang / PI)); if (ang > 4 * PI) this.btn._up(); }
+      if (started && st !== 'over') { tLeft -= dt; if (tLeft <= 0) { tLeft = 0; this.over(); } }
+      UI.setMeter('time', fmt(tLeft, 0), tLeft / TIME); UI.setMeter('score', String(score), Math.min(1, score / 1500)); UI.set('kv-combo', '×' + combo);
+    },
+    over() { if (st === 'drive') { Snd.humStop(); } st = 'over'; this.btn.disabled = true; Store.setBest(this.id, score);
+      Game.finish(score >= 1000 ? 3 : score >= 500 ? 2 : 1, 'ניקוד: ' + score + ' · פגיעות: ' + hits + ' · שיא: ' + Store.best(this.id)); },
+    demo() { this.setPhi(Math.round(tgt.phi * 180 / PI)); },
+    auto() { if (st === 'aim') { this.setPhi(Math.round(tgt.phi * 180 / PI)); this.btn._down(); } else if (st === 'drive' && ang >= tgt.th - 0.05) this.btn._up(); },
+    stop() { Snd.humStop(); },
   };
   return L;
 })());
