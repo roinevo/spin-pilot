@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>טייס הספין</title>
+<meta name="description" content="משחק דפדפן: לשלוט בספין בודד של מרכז NV ביהלום">
+<meta name="theme-color" content="#05070d">
+<style>
+/* ============ STYLE ============ */
+:root{
+  --bg:#05070d; --panel:#0b1019; --line:#1c2637; --txt:#dfe8f5; --dim:#8494ab;
+  --green:#3dff8a; --pink:#ff4d8d; --cyan:#5cd6ff; --gold:#ffd166; --red:#ff6b6b;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overflow:hidden;
+  font-family:"Rubik","Heebo","Assistant","Segoe UI",system-ui,-apple-system,Arial,sans-serif;
+  -webkit-user-select:none;user-select:none;touch-action:manipulation}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+#stage{position:relative;flex:1 1 auto;min-height:0;
+  background:radial-gradient(ellipse at 50% 45%,#101a2e 0%,#070b14 55%,#04060b 100%)}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#panel{flex:0 0 auto;max-height:50%;overflow-y:auto;background:linear-gradient(#0d131e,#090d15);
+  border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));}
+@media (min-width:860px){
+  #app{flex-direction:row}
+  #panel{width:400px;max-height:none;border-top:none;border-inline-start:1px solid var(--line);padding:18px}
+}
+.hud{position:absolute;pointer-events:none;font-size:13px}
+#hud-top{top:8px;inset-inline:8px;display:flex;align-items:center;gap:8px;pointer-events:none}
+#hud-top button{pointer-events:auto}
+#lvl-title{flex:1;font-weight:700;font-size:15px;letter-spacing:.3px;text-shadow:0 0 12px #000}
+#lvl-title small{display:block;font-weight:400;color:var(--dim);font-size:12px}
+.ib{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:#0c1220cc;color:var(--txt);
+  font-size:17px;cursor:pointer;font-family:inherit}
+#hud-read{bottom:8px;inset-inline-start:10px;display:flex;flex-direction:column;gap:5px;min-width:150px}
+.meter{background:#0a0f1acc;border:1px solid var(--line);border-radius:9px;padding:5px 8px}
+.meter .lab{display:flex;justify-content:space-between;gap:10px;color:var(--dim);font-size:11px}
+.meter .lab b{color:var(--txt);font-variant-numeric:tabular-nums;direction:ltr}
+.meter .bar{height:5px;border-radius:3px;background:#182132;margin-top:4px;overflow:hidden;direction:ltr}
+.meter .bar i{display:block;height:100%;width:0;border-radius:3px}
+#hud-msg{top:58px;inset-inline:0;text-align:center;font-size:17px;font-weight:700;opacity:0;transition:opacity .25s;
+  text-shadow:0 0 14px #000,0 0 4px #000}
+#hud-msg.on{opacity:1}
+#hud-legend{bottom:8px;inset-inline-end:10px;color:var(--dim);font-size:11px;text-align:end;line-height:1.5}
+#hud-legend b{color:var(--pink)} #hud-legend i{color:#6f7fb5;font-style:normal}
+/* panel widgets */
+.goal{font-size:15px;line-height:1.45;margin:0 0 8px}
+.goal b{color:var(--gold)}
+.sub{color:var(--dim);font-size:12.5px;line-height:1.45;margin:6px 0}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.btn{flex:1;min-height:46px;border-radius:12px;border:1px solid #2a3a55;background:linear-gradient(#172238,#101829);
+  color:var(--txt);font-size:15px;font-weight:600;font-family:inherit;cursor:pointer;padding:6px 12px;touch-action:none}
+.btn:active,.btn.down{background:linear-gradient(#20406a,#162a48);border-color:var(--cyan)}
+.btn.go{border-color:#1f7a47;background:linear-gradient(#14432b,#0d2c1d);color:#c9ffe0}
+.btn.big{min-height:64px;font-size:17px;border-color:#7a5a1f;background:linear-gradient(#3b2c10,#241a08);color:#ffe9b8;
+  box-shadow:0 0 0 0 #ffd16655;transition:box-shadow .15s}
+.btn.big.down{box-shadow:0 0 22px 2px #ffd16677;background:linear-gradient(#5d4516,#3a2a0c);border-color:var(--gold)}
+.btn.sel{border-color:var(--gold);color:var(--gold)}
+.btn:disabled{opacity:.4}
+.chip{flex:1;min-height:40px;border-radius:10px;border:1px solid #2a3a55;background:#0f1726;color:var(--txt);
+  font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;direction:ltr}
+.chip.sel{border-color:var(--gold);color:var(--gold);background:#2a210c}
+.kv{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin:4px 0}
+.kv b{color:var(--txt);direction:ltr;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--gold);height:30px;direction:ltr}
+.dots{display:flex;gap:6px;justify-content:center;margin:4px 0 8px;direction:ltr}
+.dots i{width:26px;height:6px;border-radius:3px;background:#1b2538}
+.dots i.cur{background:var(--gold)} .dots i.ok{background:var(--green)}
+canvas.plot{width:100%;height:150px;display:block;border-radius:10px;background:#070b13;border:1px solid var(--line)}
+/* overlay */
+#overlay{position:fixed;inset:0;background:#03050acc;backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center;
+  z-index:10;padding:14px;overflow-y:auto}
+#overlay.on{display:flex}
+.card{width:min(460px,100%);background:linear-gradient(#101827,#0a0f19);border:1px solid #24324a;border-radius:18px;
+  padding:20px 20px 16px;box-shadow:0 20px 60px #000a,0 0 40px #3dff8a14;margin:auto}
+.card h1{margin:0 0 2px;font-size:30px;letter-spacing:.5px}
+.card h1 span{color:var(--green);text-shadow:0 0 18px #3dff8a88}
+.card h2{margin:0 0 8px;font-size:22px}
+.card h2 small{color:var(--gold);font-size:13px;font-weight:600;display:block;letter-spacing:1px}
+.card p{margin:6px 0;line-height:1.55;font-size:15.5px;color:#cdd8e8}
+.card p.dim{color:var(--dim);font-size:13px}
+.card .row{margin-top:14px}
+.lvls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.lvl{border:1px solid #24324a;border-radius:12px;background:#0d1524;color:var(--txt);padding:9px 10px;text-align:start;
+  font-family:inherit;cursor:pointer;font-size:14.5px;font-weight:600;min-height:58px}
+.lvl small{display:block;font-weight:400;color:var(--dim);font-size:11.5px;margin-top:1px}
+.lvl .st{color:var(--gold);font-size:12px;letter-spacing:2px;direction:ltr;display:block;text-align:end}
+.lvl:disabled{opacity:.35}
+.lvl:not(:disabled):hover{border-color:var(--cyan)}
+.stars{font-size:44px;letter-spacing:8px;text-align:center;color:#2a3550;direction:ltr;margin:4px 0}
+.stars b{color:var(--gold);text-shadow:0 0 18px #ffd16699;font-weight:400}
+.learn{border-inline-start:3px solid var(--green);padding:6px 10px;background:#0c1a17;border-radius:6px;font-size:14.5px!important}
+#testout{position:fixed;inset:0;overflow:auto;background:#05070d;color:#cfe;font:13px/1.5 monospace;padding:14px;direction:ltr;
+  display:none;z-index:20;white-space:pre-wrap;user-select:text}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="gl"></canvas>
+    <div class="hud" id="hud-top">
+      <button class="ib" id="btn-menu" aria-label="תפריט">☰</button>
+      <div id="lvl-title"></div>
+      <button class="ib" id="btn-snd" aria-label="צליל">♪</button>
+    </div>
+    <div class="hud" id="hud-msg"></div>
+    <div class="hud" id="hud-read"></div>
+    <div class="hud" id="hud-legend"><b>צפון <span dir="ltr">|0⟩</span> · בהיר</b><br><i>דרום <span dir="ltr">|−1⟩</span> · כהה</i></div>
+  </div>
+  <div id="panel"></div>
+</div>
+<div id="overlay"></div>
+<pre id="testout"></pre>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+/* =====================================================================
+   טייס הספין / Spin Pilot
+   Sections:  PHYSICS · SELF-TESTS · VIEW (three.js) · AUDIO+STORE · SIM · UI · LEVELS · MAIN
+   ===================================================================== */
+
+/*__PHYSICS_BEGIN__*/
+/* ============================ PHYSICS ================================
+   Two-level system {|0> = m_s=0 , |1> = m_s=-1} of the NV ground state,
+   in the frame rotating at the microwave frequency (RWA).
+   Bloch vector s=(x,y,z):  z=+1 is |0> (bright), z=-1 is |-1> (dark).
+   CONVENTIONS (kept everywhere):
+     * every rotation is right-handed:  s -> R_n(theta) s
+     * a pulse with phase phi rotates about n=(cos phi, sin phi, 0).
+       phi=0 "X", 90deg "Y", 180deg "-X", 270deg "-Y".
+       pi/2 about X :  +z -> -y.     pi/2 about Y :  +z -> +x.
+     * free evolution with detuning delta (MHz) rotates about +z by 2*pi*delta*t.
+   Units: time in microseconds, frequency in MHz (so delta*t is in cycles).
+   ===================================================================== */
+const PHYS = (() => {
+  const TAU = 2 * Math.PI;
+  const D_MHZ = 2870;            // zero-field splitting, MHz
+  const GAMMA = 0.028;           // electron gyromagnetic ratio, MHz per microtesla (28 GHz/T)
+  const CONTRAST = 0.30;         // dark state gives 70% of the bright fluorescence
+  const PH_PER_SHOT = 0.03;      // detected photons per readout shot in the bright state (typical confocal)
+
+  function mulberry(seed) {      // small seeded RNG so tests are reproducible
+    let a = seed >>> 0;
+    const r = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    r.gauss = () => { let u = 0; while (u < 1e-12) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * r()); };
+    return r;
+  }
+
+  // Rodrigues rotation of s about unit vector n by angle a (right-handed)
+  function rot(s, n, a) {
+    const c = Math.cos(a), si = Math.sin(a), d = (n[0]*s[0] + n[1]*s[1] + n[2]*s[2]) * (1 - c);
+    return [ s[0]*c + (n[1]*s[2] - n[2]*s[1])*si + n[0]*d,
+             s[1]*c + (n[2]*s[0] - n[0]*s[2])*si + n[1]*d,
+             s[2]*c + (n[0]*s[1] - n[1]*s[0])*si + n[2]*d ];
+  }
+  function rotz(s, a) { const c = Math.cos(a), si = Math.sin(a); return [s[0]*c - s[1]*si, s[0]*si + s[1]*c, s[2]]; }
+
+  // Microwave pulse: nominal angle theta about phase phi.
+  //   eps = relative amplitude error (angle becomes theta*(1+eps))
+  //   off = detuning / Rabi frequency (tilts the rotation axis out of the equator)
+  function pulse(s, phi, theta, eps, off) {
+    eps = eps || 0; off = off || 0;
+    const ax = (1 + eps) * Math.cos(phi), ay = (1 + eps) * Math.sin(phi), m = Math.hypot(ax, ay, off);
+    return rot(s, [ax / m, ay / m, off / m], theta * m);
+  }
+
+  // Environment = everything that shifts the transition frequency.
+  //   d0     : static detuning (MHz)
+  //   sig    : std of the quasi-static detuning (MHz), fixed for each realisation
+  //   ouSig, ouTau : Ornstein-Uhlenbeck (slowly drifting) detuning: std (MHz), correlation time (us)
+  //   acB, acF     : AC field: amplitude as a frequency shift (MHz), frequency (MHz); random phase per realisation
+  //   eps    : systematic pulse-amplitude error;  rabi : Rabi frequency in MHz (Infinity = ideal hard pulses)
+  function env(o) { return Object.assign({ d0: 0, sig: 0, ouSig: 0, ouTau: 1, acB: 0, acF: 1, eps: 0, rabi: Infinity }, o || {}); }
+  // For quasi-static Gaussian noise the Ramsey envelope is exp(-(t/T2*)^2) with T2* = sqrt(2)/(2 pi sig)
+  const sigFromT2s = T2s => Math.SQRT2 / (TAU * T2s);
+
+  function member(e, rng, s0) {
+    return { s: s0.slice(), dq: e.sig ? e.sig * rng.gauss() : 0, ou: e.ouSig ? e.ouSig * rng.gauss() : 0,
+             alpha: TAU * rng(), eps: e.eps };
+  }
+  function ensemble(n, e, rng, s0) { const a = []; for (let i = 0; i < n; i++) a.push(member(e, rng, s0)); return a; }
+
+  // Phase (rad) accumulated by one realisation during free evolution from t0 to t0+dt. Advances the OU process.
+  function freePhase(m, e, t0, dt, rng) {
+    let ph = TAU * (e.d0 + m.dq) * dt;
+    if (e.acB) { const w = TAU * e.acF; ph += TAU * e.acB * (Math.sin(w * (t0 + dt) + m.alpha) - Math.sin(w * t0 + m.alpha)) / w; }
+    if (e.ouSig) {
+      // sub-steps: the residual after an echo comes from the roughness of the noise inside the interval, so resolve it
+      const n = Math.max(dt > e.ouTau / 400 ? 16 : 1, Math.ceil(dt / (e.ouTau / 20))), h = dt / n, a = Math.exp(-h / e.ouTau), b = e.ouSig * Math.sqrt(1 - a * a);
+      for (let i = 0; i < n; i++) { const o1 = m.ou * a + b * rng.gauss(); ph += TAU * 0.5 * (m.ou + o1) * h; m.ou = o1; }
+    }
+    return ph;
+  }
+  function stepWait(m, e, t0, dt, rng) { m.s = rotz(m.s, freePhase(m, e, t0, dt, rng)); }
+  function stepPulse(m, e, phi, theta) {
+    const off = isFinite(e.rabi) ? (e.d0 + m.dq + m.ou) / e.rabi : 0;
+    m.s = pulse(m.s, phi, theta, m.eps, off);
+  }
+  // A sequence is a list of ops: {k:'p', phi, th}  or  {k:'w', t}
+  const P = (phi, th) => ({ k: 'p', phi, th }), W = t => ({ k: 'w', t });
+  const X = 0, Y = Math.PI / 2, MX = Math.PI, MY = 3 * Math.PI / 2;
+  function runSeq(seq, e, m, rng, t0) {
+    let t = t0 || 0;
+    for (const op of seq) {
+      if (op.k === 'p') { stepPulse(m, e, op.phi, op.th); if (isFinite(e.rabi)) t += Math.abs(op.th) / (TAU * e.rabi); }
+      else { stepWait(m, e, t, op.t, rng); t += op.t; }
+    }
+    return t;
+  }
+  function meanVec(ens) {
+    const v = [0, 0, 0]; for (const m of ens) { v[0] += m.s[0]; v[1] += m.s[1]; v[2] += m.s[2]; }
+    const n = ens.length || 1; return [v[0] / n, v[1] / n, v[2] / n];
+  }
+  const len = v => Math.hypot(v[0], v[1], v[2]);
+  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  const angleBetween = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (len(a) * len(b)))));
+
+  // ---- pulse-sequence builders (free time between pi pulses = tau; first and last gaps = tau/2) ----
+  // axes: array of phases cycled over the N pi pulses. CPMG = [Y] (spin prepared along +-y... see levels), XY4 = [X,Y,X,Y] ...
+  function ddSeq(N, T, axes) {
+    if (N <= 0) return [W(T)];
+    const tau = T / N, seq = [W(tau / 2)];
+    for (let k = 0; k < N; k++) { seq.push(P(axes[k % axes.length], Math.PI)); seq.push(W(k === N - 1 ? tau / 2 : tau)); }
+    return seq;
+  }
+  const XY8 = [X, Y, X, Y, Y, X, Y, X], XY4 = [X, Y, X, Y];
+  const piTimes = (N, T) => { const a = []; for (let k = 1; k <= N; k++) a.push(T * (2 * k - 1) / (2 * N)); return a; };
+
+  // ---- analytic (Gaussian-noise) coherence for ideal pi pulses at given times, total time T ----
+  // W = exp(-chi), chi = <phi^2>/2, phi = 2 pi * integral y(t) delta(t) dt, y(t)=+-1 flips at every pi pulse.
+  function ddCoherence(times, T, e, nGrid) {
+    const n = nGrid || 800, h = T / n;
+    let A = 0, I2 = 0, I1 = 0, k = 0, y = 1;
+    const a = Math.exp(-h / e.ouTau);
+    for (let i = 0; i < n; i++) {
+      const tm = (i + 0.5) * h;
+      while (k < times.length && times[k] < tm) { y = -y; k++; }
+      I2 += 2 * y * h * A + h * h;          // double integral of y y' exp(-|t-t'|/tau_c)
+      A = a * (A + y * h);
+      I1 += y * h;
+    }
+    const chi = 0.5 * TAU * TAU * (e.ouSig * e.ouSig * I2 + e.sig * e.sig * I1 * I1);
+    return Math.exp(-chi);
+  }
+  // ---- AC sensing: phase picked up from b*cos(2 pi f t + alpha) under the sign function y(t) ----
+  function acPhase(times, T, b, f, alpha) {
+    const w = TAU * f; let ph = 0, t0 = 0, y = 1;
+    const seg = (t1) => { ph += y * (Math.sin(w * t1 + alpha) - Math.sin(w * t0 + alpha)) / w; t0 = t1; };
+    for (const tk of times) { seg(tk); y = -y; }
+    seg(T);
+    return TAU * b * ph;
+  }
+  // signal = coherence left after the sequence, averaged over the unknown phase of the AC field
+  function acSignal(times, T, b, f, nAlpha) {
+    const n = nAlpha || 24; let s = 0;
+    for (let i = 0; i < n; i++) s += Math.cos(acPhase(times, T, b, f, TAU * (i + 0.5) / n));
+    return s / n;
+  }
+
+  // ---- readout: green laser, red photons. counts ~ Poisson(mean) ----
+  const p0 = s => (1 + s[2]) / 2;
+  const brightness = P0 => 1 - CONTRAST * (1 - P0);            // normalised fluorescence: 1 bright, 0.7 dark
+  function counts(P0, shots, rng) {
+    const mean = shots * PH_PER_SHOT * brightness(P0);
+    if (mean > 50) return Math.max(0, Math.round(mean + Math.sqrt(mean) * rng.gauss()));
+    let L = Math.exp(-mean), k = 0, p = 1; do { k++; p *= rng(); } while (p > L); return k - 1;
+  }
+  return { TAU, D_MHZ, GAMMA, CONTRAST, PH_PER_SHOT, mulberry, rot, rotz, pulse, env, sigFromT2s, member, ensemble,
+    freePhase, stepWait, stepPulse, P, W, X, Y, MX, MY, runSeq, meanVec, len, dot, angleBetween,
+    ddSeq, XY8, XY4, piTimes, ddCoherence, acPhase, acSignal, p0, brightness, counts };
+})();
+
+/* ============================ SELF-TESTS ============================== */
+function runSelfTests(log) {
+  const { TAU, X, Y, P, W } = PHYS, PI = Math.PI;
+  let fails = 0;
+  const ok = (name, cond, info) => { if (!cond) fails++; log('[test] ' + name + ' ... ' + (cond ? 'OK' : 'FAIL') + (info ? '  (' + info + ')' : '')); };
+  const near = (a, b, tol) => Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]) < (tol || 1e-9);
+  const rng = PHYS.mulberry(12345);
+  // 1. basic rotations
+  ok('pi pulse about X maps +z -> -z', near(PHYS.pulse([0,0,1], X, PI), [0,0,-1]));
+  ok('pi/2 about X maps +z -> -y', near(PHYS.pulse([0,0,1], X, PI/2), [0,-1,0]));
+  ok('pi/2 about Y maps +z -> +x', near(PHYS.pulse([0,0,1], Y, PI/2), [1,0,0]));
+  ok('pulse phase phi sends +z to azimuth phi-90deg', near(PHYS.pulse([0,0,1], 2.1, PI/2), [Math.sin(2.1), -Math.cos(2.1), 0]));
+  ok('free precession: +x -> +y after quarter period', near(PHYS.rotz([1,0,0], TAU*0.5*0.5), [0,1,0]));
+  { let s = [0.3, -0.5, Math.sqrt(1-0.34)]; for (let i = 0; i < 50; i++) s = PHYS.pulse(s, i, 0.7, 0.05, 0.2);
+    ok('rotations keep |s| = 1', Math.abs(PHYS.len(s) - 1) < 1e-12); }
+  // 2. T2* definition
+  { const e = PHYS.env({ sig: PHYS.sigFromT2s(2) }), ens = PHYS.ensemble(20000, e, rng, [0,-1,0]);
+    for (const m of ens) PHYS.stepWait(m, e, 0, 2, rng);
+    const c = PHYS.len(PHYS.meanVec(ens));
+    ok('quasi-static dephasing: coherence(T2*) = 1/e', Math.abs(c - Math.exp(-1)) < 0.02, c.toFixed(3)); }
+  // 3. echo refocuses quasi-static noise exactly
+  { const e = PHYS.env({ sig: 0.5, d0: 0.37 }), ens = PHYS.ensemble(300, e, rng, [0,-1,0]);
+    for (const m of ens) PHYS.runSeq([W(3.3), P(X, PI), W(3.3)], e, m, rng);
+    const mv = PHYS.meanVec(ens);
+    ok('Hahn echo refocuses quasi-static detuning exactly', near(mv, [0,1,0], 1e-9), 'mean=' + mv.map(v => v.toFixed(6)));
+    const ens2 = PHYS.ensemble(300, e, rng, [0,-1,0]);
+    for (const m of ens2) PHYS.runSeq([W(6.6)], e, m, rng);
+    ok('...and without the pi pulse the coherence is gone', PHYS.len(PHYS.meanVec(ens2)) < 0.15); }
+  // 4. Ramsey fringes: P0(tau) = (1 - cos(2 pi delta tau))/2, period 1/delta
+  { const d = 0.731, e = PHYS.env({ d0: d });
+    const ram = tau => { const m = PHYS.member(e, rng, [0,0,1]); PHYS.runSeq([P(X, PI/2), W(tau), P(X, PI/2)], e, m, rng); return PHYS.p0(m.s); };
+    let worst = 0; for (let i = 0; i < 40; i++) { const tau = i * 0.07; worst = Math.max(worst, Math.abs(ram(tau) - (1 - Math.cos(TAU*d*tau))/2), Math.abs(ram(tau) - ram(tau + 1/d))); }
+    ok('Ramsey fringe period is 1/delta', worst < 1e-9, 'max dev ' + worst.toExponential(1));
+    ok('Ramsey: dark at tau=0, bright at tau=1/(2 delta)', ram(0) < 1e-12 && ram(0.5/d) > 1 - 1e-12); }
+  // 5. DD filter: dip at tau = 1/(2f)
+  { const f = 0.8, b = 0.02, N = 16; let best = 1, bestTau = 0;
+    for (let tau = 0.3; tau < 1.2; tau += 0.0025) { const T = N * tau, s = PHYS.acSignal(PHYS.piTimes(N, T), T, b, f); if (s < best) { best = s; bestTau = tau; } }
+    // (for finite N the minimum is pulled up by ~1/N^2 because the total time N*tau grows with tau)
+    ok('DD dip sits at tau = 1/(2f)', Math.abs(bestTau - 1/(2*f)) < 0.01 / (2*f), 'dip at ' + bestTau.toFixed(4) + ' us, expected ' + (1/(2*f)).toFixed(4));
+    const T = N / (2*f), ph = PHYS.acPhase(PHYS.piTimes(N, T), T, b, f, 0);
+    ok('on resonance the phase is 4 b T (rad, alpha=0)', Math.abs(Math.abs(ph) - 4*b*T) < 1e-9, ph.toFixed(4));
+    // the same thing by brute-force Bloch simulation
+    const e = PHYS.env({ acB: b, acF: f }), ens = PHYS.ensemble(400, e, rng, [0,-1,0]);
+    for (const m of ens) PHYS.runSeq(PHYS.ddSeq(N, T, [Y]), e, m, rng);
+    const sim = -PHYS.meanVec(ens)[1], ana = PHYS.acSignal(PHYS.piTimes(N, T), T, b, f, 200);
+    ok('Bloch simulation agrees with the filter-function formula', Math.abs(sim - ana) < 0.06, sim.toFixed(3) + ' vs ' + ana.toFixed(3)); }
+  // 6. slow (OU) noise: Monte-Carlo agrees with the Gaussian formula; more pulses -> more coherence
+  { const e = PHYS.env({ ouSig: 0.1125, ouTau: 200 }), T = 30; const res = [];
+    for (const N of [1, 4]) { const ens = PHYS.ensemble(1500, e, rng, [0,-1,0]);
+      for (const m of ens) PHYS.runSeq(PHYS.ddSeq(N, T, [Y]), e, m, rng);
+      res.push([PHYS.len(PHYS.meanVec(ens)), PHYS.ddCoherence(PHYS.piTimes(N, T), T, e)]); }
+    ok('OU noise: Monte-Carlo matches analytic coherence', Math.abs(res[0][0]-res[0][1]) < 0.05 && Math.abs(res[1][0]-res[1][1]) < 0.05, res.map(r => r[0].toFixed(3)+'/'+r[1].toFixed(3)).join('  '));
+    ok('CPMG-4 keeps more coherence than a single echo', res[1][1] > res[0][1] + 0.2); }
+  // 7. pulse errors: CPMG protects only the spin-locked component, XY8 protects both
+  { const e = PHYS.env({ eps: 0.08 }), run = (axes, s0) => { const m = PHYS.member(e, rng, s0); PHYS.runSeq(PHYS.ddSeq(48, 48, axes), e, m, rng); return PHYS.dot(m.s, s0); };
+    const cy = run([Y], [0,1,0]), cx = run([Y], [1,0,0]), xx = run(PHYS.XY8, [1,0,0]), xy = run(PHYS.XY8, [0,1,0]);
+    ok('8% amplitude error: CPMG-Y keeps y but loses x', cy > 0.999 && cx < 0.9, 'y:' + cy.toFixed(3) + ' x:' + cx.toFixed(3));
+    ok('8% amplitude error: XY8 keeps both', xx > 0.95 && xy > 0.95, 'x:' + xx.toFixed(3) + ' y:' + xy.toFixed(3)); }
+  // 8. readout
+  ok('readout contrast: dark = 70% of bright', Math.abs(PHYS.brightness(0) - 0.7) < 1e-12 && PHYS.brightness(1) === 1);
+  { let s = 0; for (let i = 0; i < 400; i++) s += PHYS.counts(1, 1e5, rng); s /= 400;
+    ok('readout counts: mean = shots x 0.03', Math.abs(s - 3000) < 12, s.toFixed(0)); }
+  log('[test] ' + (fails ? fails + ' FAILED' : 'ALL OK'));
+  return fails;
+}
+/*__PHYSICS_END__*/
+if (typeof module !== 'undefined' && typeof window === 'undefined') { process.exit(runSelfTests(console.log) ? 1 : 0); }
+
+/* ============================ VIEW (three.js) =========================
+   Bloch (x,y,z)  ->  three.js (x, z, -y)   (three's Y is up; mapping keeps right-handedness)
+   ===================================================================== */
+const View = (() => {
+  const V = { ok: false };
+  let renderer, scene, cam, canvas, W = 0, H = 0;
+  let az = 0.62, el = 0.30, dist = 4.4;
+  const B = (v, k) => new THREE.Vector3(v[0] * (k || 1), v[2] * (k || 1), -v[1] * (k || 1));
+  const UP = new THREE.Vector3(0, 1, 0);
+  const NMAX = 240, TRAIL = 150, NPH = 180;
+  let arrow, shaft, head, tipGlow, ensLines, ensPts, trail, driveGrp, driveMat, circMat, target, targetDot, laserA, laserB, nvGlow, photons;
+  let trailPts = [], phVel = [], phLife = [], phNext = 0, phAcc = 0, clock = 0;
+
+  function glowTex(ring) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    if (ring) { gr.addColorStop(0, 'rgba(255,255,255,.0)'); gr.addColorStop(.55, 'rgba(255,255,255,0)'); gr.addColorStop(.72, 'rgba(255,255,255,1)');
+      gr.addColorStop(.86, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); }
+    else { gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.22, 'rgba(255,255,255,.5)'); gr.addColorStop(.5, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); }
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
+  }
+  function label(text, color, scale) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
+    g.font = '600 72px "Segoe UI",system-ui,Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = color; g.shadowBlur = 14; g.fillStyle = color; g.fillText(text, 128, 66);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+    sp.scale.set(0.56 * (scale || 1), 0.28 * (scale || 1), 1); return sp;
+  }
+  function loop(pts, color, opacity) {
+    const g = new THREE.BufferGeometry().setFromPoints(pts);
+    return new THREE.LineLoop(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
+  }
+  const latCircle = (z, color, op) => { const r = Math.sqrt(1 - z * z), p = []; for (let i = 0; i < 96; i++) { const t = i / 96 * 6.2832; p.push(new THREE.Vector3(r * Math.cos(t), z, r * Math.sin(t))); } return loop(p, color, op); };
+  const meridian = (a, color, op) => { const p = []; for (let i = 0; i < 96; i++) { const t = i / 96 * 6.2832; p.push(new THREE.Vector3(Math.cos(a) * Math.sin(t), Math.cos(t), Math.sin(a) * Math.sin(t))); } return loop(p, color, op); };
+
+  V.init = function (cv) {
+    canvas = cv;
+    try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
+    catch (e) { console.log('[warn] WebGL unavailable'); return false; }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(36, 1, 0.1, 60);
+    const add = THREE.AdditiveBlending, gt = glowTex(false), rt = glowTex(true);
+    // background stars
+    { const p = []; const r = PHYS.mulberry(7); for (let i = 0; i < 260; i++) { const u = r() * 2 - 1, t = r() * 6.2832, q = Math.sqrt(1 - u * u); p.push(18 * q * Math.cos(t), 18 * u, 18 * q * Math.sin(t)); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8fa8d8, size: 0.09, transparent: true, opacity: 0.55, map: gt, depthWrite: false, blending: add }))); }
+    // the sphere: glass ball + rim glow + graticule
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.MeshBasicMaterial({ color: 0x2b4a8c, transparent: true, opacity: 0.10, depthWrite: false })));
+    const rim = new THREE.Sprite(new THREE.SpriteMaterial({ map: rt, color: 0x4f7fe0, transparent: true, opacity: 0.55, blending: add, depthWrite: false }));
+    rim.scale.set(2.86, 2.86, 1); scene.add(rim);
+    scene.add(latCircle(0, 0x7fb2ff, 0.75));
+    for (const z of [-0.866, -0.5, 0.5, 0.866]) scene.add(latCircle(z, 0x4c6ea8, 0.22));
+    for (const a of [0, Math.PI / 2]) scene.add(meridian(a, 0x5f86c8, 0.38));
+    for (const a of [Math.PI / 4, 3 * Math.PI / 4]) scene.add(meridian(a, 0x4c6ea8, 0.14));
+    // axes
+    const axis = (v, color) => { const g = new THREE.BufferGeometry().setFromPoints([B(v, -1.0), B(v, 1.22)]); scene.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.5 }))); };
+    axis([1, 0, 0], 0x6d86b5); axis([0, 1, 0], 0x6d86b5); axis([0, 0, 1], 0x6d86b5);
+    const lx = label('X', '#9fb6dd', 0.8); lx.position.copy(B([1.36, 0, 0])); scene.add(lx);
+    const ly = label('Y', '#9fb6dd', 0.8); ly.position.copy(B([0, 1.36, 0])); scene.add(ly);
+    const ln = label('|0⟩', '#ff7aa8', 0.8); ln.position.copy(B([0, 0, 1.2])); scene.add(ln);
+    const ls = label('|−1⟩', '#7f93d8', 0.8); ls.position.copy(B([0, 0, -1.2])); scene.add(ls);
+    const nd = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, color: 0xff4d8d, transparent: true, opacity: 0.9, blending: add, depthWrite: false })); nd.scale.set(0.2, 0.2, 1); nd.position.set(0, 1, 0); scene.add(nd);
+    const sd = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, color: 0x4a5fc0, transparent: true, opacity: 0.8, blending: add, depthWrite: false })); sd.scale.set(0.16, 0.16, 1); sd.position.set(0, -1, 0); scene.add(sd);
+    // spin arrow (built along +Y)
+    arrow = new THREE.Group();
+    const sg = new THREE.CylinderGeometry(0.022, 0.022, 1, 12); sg.translate(0, 0.5, 0);
+    shaft = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: 0xfff1d6 }));
+    const hg = new THREE.ConeGeometry(0.062, 0.16, 16); hg.translate(0, -0.08, 0);
+    head = new THREE.Mesh(hg, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    tipGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, color: 0xff4d8d, transparent: true, blending: add, depthWrite: false, depthTest: false }));
+    tipGlow.scale.set(0.5, 0.5, 1);
+    arrow.add(shaft, head, tipGlow); scene.add(arrow);
+    // ensemble: one faint line + tip dot per noise realisation
+    { const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NMAX * 6), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(NMAX * 6), 3));
+      ensLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.5, blending: add, depthWrite: false })); scene.add(ensLines);
+      const g2 = new THREE.BufferGeometry();
+      g2.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NMAX * 3), 3)); g2.setAttribute('color', new THREE.BufferAttribute(new Float32Array(NMAX * 3), 3));
+      ensPts = new THREE.Points(g2, new THREE.PointsMaterial({ size: 0.075, map: gt, vertexColors: true, transparent: true, opacity: 0.95, blending: add, depthWrite: false })); scene.add(ensPts); }
+    // trail of the arrow tip
+    { const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL * 3), 3));
+      trail = new THREE.Line(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: add, depthWrite: false })); scene.add(trail); }
+    // drive axis + the great circle the tip travels on
+    driveGrp = new THREE.Group();
+    driveMat = new THREE.LineBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.9 });
+    driveGrp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-1.3, 0, 0), new THREE.Vector3(1.3, 0, 0)]), driveMat));
+    const dc = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 12), new THREE.MeshBasicMaterial({ color: 0xffd166 })); dc.rotation.z = -Math.PI / 2; dc.position.x = 1.3; driveGrp.add(dc);
+    { const p = []; for (let i = 0; i < 96; i++) { const t = i / 96 * 6.2832; p.push(new THREE.Vector3(0, Math.cos(t), Math.sin(t))); }
+      circMat = new THREE.LineDashedMaterial({ color: 0xffd166, transparent: true, opacity: 0.35, dashSize: 0.05, gapSize: 0.05 });
+      const c = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(p), circMat); c.computeLineDistances(); driveGrp.add(c); }
+    scene.add(driveGrp);
+    // target marker
+    target = new THREE.Sprite(new THREE.SpriteMaterial({ map: rt, color: 0x3dff8a, transparent: true, blending: add, depthWrite: false, depthTest: false }));
+    targetDot = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, color: 0x3dff8a, transparent: true, blending: add, depthWrite: false, depthTest: false }));
+    scene.add(target, targetDot);
+    // green laser + fluorescence
+    const beam = (r, op) => { const L = 3.4, g = new THREE.CylinderGeometry(r, r, L, 10, 1, true); g.translate(0, L / 2, 0);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x3dff8a, transparent: true, opacity: op, blending: add, depthWrite: false, side: THREE.DoubleSide }));
+      m.quaternion.setFromUnitVectors(UP, new THREE.Vector3(-0.72, -0.52, 0.46).normalize()); m.userData.op = op; scene.add(m); return m; };
+    laserA = beam(0.018, 0.95); laserB = beam(0.07, 0.22);
+    nvGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: gt, color: 0xff3d6e, transparent: true, blending: add, depthWrite: false, depthTest: false })); scene.add(nvGlow);
+    { const g = new THREE.BufferGeometry(); const p = new Float32Array(NPH * 3).fill(1e4); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      photons = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.11, map: gt, color: 0xff4d7d, transparent: true, blending: add, depthWrite: false }));
+      photons.frustumCulled = false; scene.add(photons);
+      for (let i = 0; i < NPH; i++) { phVel.push(new THREE.Vector3()); phLife.push(0); } }
+    // orbit by dragging
+    let drag = null;
+    canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch (_) {} });
+    canvas.addEventListener('pointermove', e => { if (!drag) return; az -= (e.clientX - drag.x) * 0.008; el = Math.max(-1.3, Math.min(1.3, el + (e.clientY - drag.y) * 0.006)); drag = { x: e.clientX, y: e.clientY }; });
+    const end = () => { drag = null; }; canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+    V.ok = true; return true;
+  };
+  V.clearTrail = () => { trailPts = []; };
+  V.setView = (a, e) => { az = a; el = e; };
+
+  V.render = function (dt, S) {
+    if (!V.ok) return;
+    clock += dt;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (w !== W || h !== H) { W = w; H = h; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+    dist = 4.9 / Math.min(1, (w / h) * 1.05);
+    cam.position.set(dist * Math.cos(el) * Math.sin(az), dist * Math.sin(el), dist * Math.cos(el) * Math.cos(az)); cam.lookAt(0, -0.04, 0);
+    // --- main arrow = mean vector; its length is the coherence of the ensemble ---
+    const mv = PHYS.meanVec(S.ens), L = PHYS.len(mv);
+    if (L > 1e-4) arrow.quaternion.setFromUnitVectors(UP, B(mv).normalize());
+    const Ls = Math.max(L, 0.02), hl = Math.min(0.16, Ls * 0.6);
+    shaft.scale.set(1, Math.max(Ls - hl, 0.001), 1); head.position.y = Ls; head.scale.setScalar(hl / 0.16);
+    tipGlow.position.y = Ls;
+    const zz = (mv[2] / (L || 1) + 1) / 2;
+    tipGlow.material.color.setRGB(0.25 + 0.75 * zz, 0.32 - 0.05 * zz, 0.95 - 0.4 * zz);
+    tipGlow.material.opacity = 0.55 + 0.4 * zz;
+    // --- ensemble fan ---
+    const n = S.showEns ? Math.min(S.ens.length, NMAX) : 0;
+    ensLines.visible = ensPts.visible = n > 0;
+    if (n > 0) {
+      const lp = ensLines.geometry.attributes.position.array, lc = ensLines.geometry.attributes.color.array;
+      const pp = ensPts.geometry.attributes.position.array, pc = ensPts.geometry.attributes.color.array;
+      const sc = S.ensColorScale || 1;
+      for (let i = 0; i < n; i++) {
+        const m = S.ens[i], s = m.s, u = Math.max(-1, Math.min(1, (m.hue != null ? m.hue : (m.dq + m.ou) / sc)));   // fast = warm, slow = cool
+        const r = 0.55 + 0.45 * u, g = 0.62 - 0.12 * Math.abs(u), b = 0.55 - 0.45 * u;
+        lp[i*6] = 0; lp[i*6+1] = 0; lp[i*6+2] = 0; lp[i*6+3] = s[0] * 0.97; lp[i*6+4] = s[2] * 0.97; lp[i*6+5] = -s[1] * 0.97;
+        lc[i*6] = lc[i*6+1] = lc[i*6+2] = 0.02; lc[i*6+3] = r * 0.55; lc[i*6+4] = g * 0.55; lc[i*6+5] = b * 0.55;
+        pp[i*3] = s[0]; pp[i*3+1] = s[2]; pp[i*3+2] = -s[1]; pc[i*3] = r; pc[i*3+1] = g; pc[i*3+2] = b;
+      }
+      ensLines.geometry.setDrawRange(0, n * 2); ensPts.geometry.setDrawRange(0, n);
+      for (const a of [ensLines.geometry.attributes.position, ensLines.geometry.attributes.color, ensPts.geometry.attributes.position, ensPts.geometry.attributes.color]) a.needsUpdate = true;
+    }
+    // --- trail ---
+    if (L > 0.05) { const tip = B(mv), lastP = trailPts[trailPts.length - 1];
+      if (!lastP || lastP.distanceTo(tip) > 0.012) { trailPts.push(tip); if (trailPts.length > TRAIL) trailPts.shift(); } }
+    { const tp = trail.geometry.attributes.position.array, tc = trail.geometry.attributes.color.array, k = trailPts.length;
+      for (let i = 0; i < k; i++) { const p = trailPts[i], f = Math.pow((i + 1) / k, 2) * 0.9; tp[i*3] = p.x; tp[i*3+1] = p.y; tp[i*3+2] = p.z; tc[i*3] = f; tc[i*3+1] = 0.45 * f; tc[i*3+2] = 0.6 * f; }
+      trail.geometry.setDrawRange(0, k); trail.geometry.attributes.position.needsUpdate = true; trail.geometry.attributes.color.needsUpdate = true; trail.visible = k > 1 && !S.hideTrail; }
+    // --- drive axis ---
+    const d = S.qDrive || S.drive; driveGrp.visible = !!d;
+    if (d) { driveGrp.rotation.set(0, d.phi, 0); driveMat.opacity = d.on ? 1 : 0.45; circMat.opacity = d.on ? 0.6 : 0.28; }
+    // --- target ---
+    target.visible = targetDot.visible = !!S.target;
+    if (S.target) { const p = B(S.target); target.position.copy(p); targetDot.position.copy(p); const k = 0.34 + 0.05 * Math.sin(clock * 5); target.scale.set(k, k, 1); targetDot.scale.set(0.12, 0.12, 1); }
+    // --- laser + fluorescence photons (rate proportional to the real brightness: dark is still 70%) ---
+    const on = S.laser || 0, bright = PHYS.brightness((mv[2] + 1) / 2);
+    laserA.visible = laserB.visible = on > 0.01; laserA.material.opacity = 0.95 * on; laserB.material.opacity = (0.2 + 0.06 * Math.sin(clock * 40)) * on;
+    nvGlow.visible = on > 0.01; const gs = (0.5 + 1.2 * (bright - 0.7) / 0.3) * on; nvGlow.scale.set(0.5 + gs, 0.5 + gs, 1); nvGlow.material.opacity = 0.75 * on;
+    const pa = photons.geometry.attributes.position.array;
+    phAcc += on * (bright - 0.55) * 260 * dt;
+    while (phAcc >= 1) { phAcc -= 1; const i = phNext; phNext = (phNext + 1) % NPH; const u = Math.random() * 2 - 1, t = Math.random() * 6.2832, q = Math.sqrt(1 - u * u);
+      phVel[i].set(q * Math.cos(t), u, q * Math.sin(t)).multiplyScalar(1.6 + Math.random() * 1.2); phLife[i] = 1; pa[i*3] = pa[i*3+1] = pa[i*3+2] = 0; }
+    for (let i = 0; i < NPH; i++) { if (phLife[i] <= 0) continue; phLife[i] -= dt * 0.9; pa[i*3] += phVel[i].x * dt; pa[i*3+1] += phVel[i].y * dt; pa[i*3+2] += phVel[i].z * dt; if (phLife[i] <= 0) pa[i*3] = 1e4; }
+    photons.geometry.attributes.position.needsUpdate = true;
+    renderer.render(scene, cam);
+  };
+  return V;
+})();
+
+/* ============================ AUDIO + STORE ============================ */
+const Snd = {
+  on: true, ctx: null, hum: null,
+  ensure() { if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (this.ctx.state === 'suspended') this.ctx.resume(); return this.ctx; },
+  blip(f, d, type, vol, f2) {
+    if (!this.on) return; const c = this.ensure(); if (!c) return; d = d || 0.09;
+    const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = type || 'sine';
+    o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(vol || 0.1, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + 0.02);
+  },
+  tick() { this.blip(880, 0.05, 'triangle', 0.07); },
+  good() { this.blip(660, 0.12, 'triangle', 0.1, 990); },
+  bad() { this.blip(220, 0.18, 'sawtooth', 0.06, 140); },
+  laser() { this.blip(1400, 0.35, 'sine', 0.05, 700); },
+  win() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.blip(f, 0.18, 'triangle', 0.1), i * 95)); },
+  humStart() { if (!this.on || this.hum) return; const c = this.ensure(); if (!c) return; const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 110; g.gain.value = 0.035; o.connect(g); g.connect(c.destination); o.start(); this.hum = { o, g }; },
+  humSet(f) { if (this.hum) this.hum.o.frequency.value = f; },
+  humStop() { if (!this.hum) return; const h = this.hum; this.hum = null; try { h.g.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.06); h.o.stop(this.ctx.currentTime + 0.08); } catch (e) {} },
+};
+const Store = {
+  d: { stars: {}, best: {}, snd: true },
+  load() { try { const v = JSON.parse(localStorage.getItem('spin-pilot')); if (v && typeof v === 'object') this.d = Object.assign(this.d, v); } catch (e) {} Snd.on = this.d.snd !== false; },
+  save() { try { localStorage.setItem('spin-pilot', JSON.stringify(this.d)); } catch (e) {} },
+  stars(id) { return this.d.stars[id] || 0; },
+  setStars(id, n) { if (n > this.stars(id)) { this.d.stars[id] = n; this.save(); } },
+  best(id) { return this.d.best[id]; },
+  setBest(id, v, lowerIsBetter) { const b = this.d.best[id]; if (b == null || (lowerIsBetter ? v < b : v > b)) { this.d.best[id] = v; this.save(); return true; } return false; },
+};
+
+/* ============================ SIM (live state shown on the sphere) ==== */
+const Sim = {
+  env: PHYS.env(), ens: [], t: 0, showEns: false, rng: PHYS.mulberry((Date.now() ^ 0x5bd1e995) >>> 0),
+  queue: [], qi: 0, qrem: null, onDone: null, visRate: 3.2, speed: 1,
+  drive: null, qDrive: null, laser: 0, target: null, ensColorScale: 1, hideTrail: false,
+  reset(env, n, s0, showEns) {
+    this.env = env; this.ens = PHYS.ensemble(n, env, this.rng, s0); this.t = 0; this.showEns = !!showEns;
+    this.queue = []; this.qi = 0; this.qrem = null; this.onDone = null; this.drive = null; this.qDrive = null; this.laser = 0; this.target = null;
+    this.ensColorScale = 2 * Math.hypot(env.sig, env.ouSig) || 1; this.hideTrail = false; this.visRate = 3.2; this.speed = 1; View.clearTrail();
+  },
+  setAll(s0) { for (const m of this.ens) m.s = s0.slice(); },
+  pulseStep(phi, dth) { for (const m of this.ens) PHYS.stepPulse(m, this.env, phi, dth); },
+  waitStep(dt) { for (const m of this.ens) PHYS.stepWait(m, this.env, this.t, dt, this.rng); this.t += dt; },
+  mean() { return PHYS.meanVec(this.ens); },
+  coherence() { return PHYS.len(this.mean()); },
+  play(seq, cb) { this.queue = seq; this.qi = 0; this.qrem = null; this.onDone = cb || null; },
+  busy() { return this.qi < this.queue.length; },
+  update(dt) {
+    let guard = 0;
+    while (dt > 1e-9 && this.qi < this.queue.length && guard++ < 2000) {
+      const op = this.queue[this.qi];
+      if (this.qrem == null) this.qrem = op.k === 'p' ? Math.abs(op.th) : op.t;
+      if (op.k === 'p') { const d = Math.min(this.qrem, this.visRate * dt); this.pulseStep(op.phi, Math.sign(op.th) * d); this.qrem -= d; dt -= d / this.visRate; this.qDrive = { phi: op.phi, on: true }; }
+      else { const d = Math.min(this.qrem, this.speed * dt); if (d > 0) this.waitStep(d); this.qrem -= d; dt -= d / this.speed; this.qDrive = null; }
+      if (this.qrem <= 1e-9) { this.qi++; this.qrem = null; if (op.k === 'p') Snd.tick(); }
+    }
+    if (this.queue.length && this.qi >= this.queue.length) { this.queue = []; this.qi = 0; this.qDrive = null; const cb = this.onDone; this.onDone = null; if (cb) cb(); }
+  },
+};
+
+/* ============================ UI ====================================== */
+const $ = s => document.querySelector(s);
+const K0 = '<span dir="ltr">|0⟩</span>', K1 = '<span dir="ltr">|−1⟩</span>';   // kets must stay left-to-right inside Hebrew text
+function h(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+const fmt = (v, d) => Number(v).toFixed(d == null ? 2 : d);
+const starStr = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+const UI = {
+  panel: null, overlay: null, msgT: 0,
+  init() { this.panel = $('#panel'); this.overlay = $('#overlay');
+    $('#btn-menu').onclick = () => { Snd.tick(); Game.menu(); };
+    const sb = $('#btn-snd'); const upd = () => { sb.style.opacity = Snd.on ? 1 : 0.4; sb.textContent = Snd.on ? '♪' : '✕'; }; upd();
+    sb.onclick = () => { Snd.on = !Snd.on; Store.d.snd = Snd.on; Store.save(); if (!Snd.on) Snd.humStop(); upd(); Snd.tick(); }; },
+  clear() { this.panel.innerHTML = ''; $('#hud-read').innerHTML = ''; this.meters = {}; },
+  add(e) { this.panel.appendChild(e); return e; },
+  row(...kids) { const r = h('div', 'row'); kids.forEach(k => r.appendChild(k)); return this.add(r); },
+  btn(label, cls, fn) { const b = h('button', 'btn ' + (cls || ''), label); if (fn) b.onclick = () => { Snd.ensure(); fn(b); }; return b; },
+  // press-and-hold button (pointer + keyboard space)
+  hold(label, cls, down, up) {
+    const b = h('button', 'btn ' + (cls || ''), label); let held = false;
+    const d = e => { if (e) e.preventDefault(); if (held || b.disabled) return; held = true; b.classList.add('down'); Snd.ensure(); down(); };
+    const u = e => { if (!held) return; held = false; b.classList.remove('down'); up(); };
+    b.addEventListener('pointerdown', e => { try { b.setPointerCapture(e.pointerId); } catch (_) {} d(e); });
+    b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u); b.addEventListener('contextmenu', e => e.preventDefault());
+    b._down = d; b._up = u; Game.holdBtn = b; return b;
+  },
+  kv(label, id) { const r = h('div', 'kv', '<span>' + label + '</span><b id="' + id + '">–</b>'); return this.add(r); },
+  set(id, v) { const e = document.getElementById(id); if (e && e.textContent !== v) e.textContent = v; },
+  meters: {},
+  meter(id, label, color) { const m = h('div', 'meter', '<div class="lab"><span>' + label + '</span><b></b></div><div class="bar"><i style="background:' + color + '"></i></div>');
+    $('#hud-read').appendChild(m); this.meters[id] = { b: m.querySelector('b'), i: m.querySelector('i') }; },
+  setMeter(id, text, frac) { const m = this.meters[id]; if (!m) return; if (m.b.textContent !== text) m.b.textContent = text; m.i.style.width = (100 * Math.max(0, Math.min(1, frac))).toFixed(1) + '%'; },
+  msg(text, color, sec) { const e = $('#hud-msg'); e.textContent = text; e.style.color = color || '#fff'; e.classList.add('on'); this.msgT = sec || 1.6; },
+  tick(dt) { if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) $('#hud-msg').classList.remove('on'); } },
+  title(t, sub) { $('#lvl-title').innerHTML = t + (sub ? '<small>' + sub + '</small>' : ''); },
+  show(card) { this.overlay.innerHTML = ''; this.overlay.appendChild(card); this.overlay.classList.add('on'); this.overlay.scrollTop = 0; },
+  hide() { this.overlay.classList.remove('on'); this.overlay.innerHTML = ''; },
+};
+
+/* ============================ GAME SHELL ============================== */
+const Game = {
+  lvl: null, idx: -1, paused: true, timers: [], holdBtn: null, demo: false,
+  after(sec, fn) { this.timers.push({ t: sec, fn }); },
+  menu() {
+    this.paused = true; Snd.humStop();
+    const c = h('div', 'card');
+    c.appendChild(h('h1', '', 'טייס <span>הספין</span>'));
+    c.appendChild(h('p', '', 'לשלוט בספין אחד בתוך יהלום: לסובב, להקשיב, למדוד.'));
+    const g = h('div', 'lvls');
+    LEVEL_NAMES.forEach((nm, i) => {
+      const L = LEVELS[i];
+      const b = h('button', 'lvl', '<span class="st">' + (L ? starStr(Store.stars(L.id)) : '') + '</span>' + (i + 1) + '. ' + nm[0] + '<small>' + (L ? nm[1] : 'בקרוב') + '</small>');
+      if (!L) b.disabled = true; else b.onclick = () => { Snd.ensure(); Snd.tick(); Game.start(i); };
+      g.appendChild(b);
+    });
+    c.appendChild(g);
+    c.appendChild(h('p', 'dim', 'מרכז NV ביהלום · D = 2.87 GHz · γ = 28 GHz/T<br>אפשר לגרור את הכדור כדי לסובב את המבט.'));
+    UI.show(c);
+  },
+  start(i) {
+    if (this.lvl && this.lvl.stop) this.lvl.stop();
+    this.timers = []; Snd.humStop(); this.holdBtn = null;
+    this.idx = i; const L = this.lvl = LEVELS[i]; this.paused = true;
+    UI.clear(); UI.title((i + 1) + '. ' + L.name, L.sub); L.start();
+    const c = h('div', 'card');
+    c.appendChild(h('h2', '', '<small>שלב ' + (i + 1) + '</small>' + L.name));
+    L.card.forEach(t => c.appendChild(h('p', '', t)));
+    const go = UI.btn('להתחיל', 'go', () => { UI.hide(); this.paused = false; Snd.good(); });
+    const r = h('div', 'row'); r.appendChild(go); c.appendChild(r);
+    UI.show(c);
+    if (this.demo) { UI.hide(); this.paused = false; if (L.demo) L.demo(); }
+  },
+  finish(stars, line) {
+    const L = this.lvl; Store.setStars(L.id, stars); this.paused = true; Snd.humStop(); Snd.win();
+    const c = h('div', 'card');
+    c.appendChild(h('h2', '', '<small>שלב ' + (this.idx + 1) + ' הושלם</small>' + L.name));
+    c.appendChild(h('div', 'stars', '<b>' + '★'.repeat(stars) + '</b>' + '★'.repeat(3 - stars)));
+    if (line) c.appendChild(h('p', '', line));
+    c.appendChild(h('p', 'learn', L.learn));
+    const r = h('div', 'row');
+    r.appendChild(UI.btn('שוב', '', () => this.start(this.idx)));
+    if (LEVELS[this.idx + 1]) r.appendChild(UI.btn('לשלב הבא', 'go', () => this.start(this.idx + 1)));
+    else r.appendChild(UI.btn('לתפריט', 'go', () => this.menu()));
+    c.appendChild(r); UI.show(c);
+  },
+  // green laser: counts photons, and (as in the real NV) pumps the spin back to |0>
+  readout(shots, cb, keep) {
+    const P0 = PHYS.p0(Sim.mean()), n = PHYS.counts(P0, shots, Sim.rng);
+    Sim.laser = 1; Snd.laser(); this.count = { n, t: 0, dur: 0.9, P0 };
+    this.after(0.9, () => { Sim.laser = 0; this.count = null; if (!keep) { Sim.setAll([0, 0, 1]); Sim.t = 0; View.clearTrail(); } cb(n, P0); });
+  },
+  update(dt) {
+    UI.tick(dt);
+    if (this.paused || !this.lvl) return;
+    for (let i = this.timers.length - 1; i >= 0; i--) { const t = this.timers[i]; t.t -= dt; if (t.t <= 0) { this.timers.splice(i, 1); t.fn(); } }
+    if (this.count) { this.count.t += dt; UI.setMeter('ph', Math.round(this.count.n * Math.min(1, this.count.t / this.count.dur)).toLocaleString('en'), Math.min(1, this.count.t / this.count.dur) * PHYS.brightness(this.count.P0)); }
+    if (this.lvl.update) this.lvl.update(dt);
+    Sim.update(dt);
+  },
+};
+
+/* ============================ LEVELS ================================== */
+const LEVEL_NAMES = [
+  ['להפוך את הספין', 'פולס π'], ['לקו המשווה', 'פולס π/2 ופאזה'], ['רמזי', 'למדוד שדה מגנטי'], ['המניפה', 'T2* והד ספין'],
+  ['לשרוד יותר', 'CPMG'], ['פולסים לא מושלמים', 'XY8'], ['האזנה לגל נסתר', 'חישה קוונטית'], ['מעבדה חופשית', 'ארגז חול'],
+];
+const RABI_MHZ = 10;                     // Rabi frequency used for the labels: a pi pulse lasts 50 ns
+const PILOT_RATE = Math.PI / 2.2;        // on screen a pi pulse takes 2.2 s
+const SHOTS = 100000;                    // repetitions summed in one "measurement"
+
+/* ---- levels 1+2: hold the microwave on, release on the target ---- */
+function pilotLevel(cfg) {
+  let idx, st, ang, errs, phi, tries, demoHold;
+  const tgtVec = t => PHYS.pulse([0, 0, 1], t.phi, t.th);
+  const L = Object.assign({
+    start() {
+      Sim.reset(PHYS.env(), 1, [0, 0, 1]); idx = 0; st = 'aim'; ang = 0; errs = []; phi = cfg.phi0 || 0; tries = 0; demoHold = false;
+      UI.meter('p0', 'סיכוי ל-' + K0 + ' (בהיר)', 'var(--pink)'); UI.meter('ph', 'פוטונים שנספרו', 'var(--red)');
+      this.goal = UI.add(h('p', 'goal'));
+      this.dots = UI.add(h('div', 'dots', cfg.targets.map(() => '<i></i>').join('')));
+      if (cfg.axis) {
+        const chips = [['X', 0], ['Y', 90], ['−X', 180], ['−Y', 270]].map(([n, d]) => { const c = h('button', 'chip', n); c.onclick = () => { Snd.tick(); setPhi(d); }; c._d = d; return c; });
+        this.chips = chips; UI.row(...chips);
+        this.sl = h('input'); this.sl.type = 'range'; this.sl.min = 0; this.sl.max = 355; this.sl.step = 5; this.sl.oninput = () => setPhi(+this.sl.value);
+        UI.add(this.sl); UI.kv('פאזת המיקרוגל (ציר הסיבוב)', 'kv-phi');
+      }
+      const setPhi = d => { if (st !== 'aim') return; phi = d * Math.PI / 180; if (this.sl) this.sl.value = d; if (this.chips) this.chips.forEach(c => c.classList.toggle('sel', c._d === d)); UI.set('kv-phi', d + '°'); Sim.drive = { phi, on: false }; };
+      this.btn = UI.hold('להחזיק: מיקרוגל', 'big', () => this.down(), () => this.up()); UI.row(this.btn);
+      UI.kv('משך הפולס', 'kv-dur');
+      UI.add(h('p', 'sub', 'תדר ראבי ' + RABI_MHZ + ' MHz: פולס π נמשך 50 ns. כאן בהילוך איטי, שנייה אחת ≈ ' + fmt(50 / 2.2, 0) + ' ns.'));
+      this.setPhi = setPhi; setPhi(phi * 180 / Math.PI); this.show();
+    },
+    show() {
+      const t = cfg.targets[idx]; Sim.target = tgtVec(t); ang = 0; st = 'aim';
+      this.goal.innerHTML = '<b>מטרה ' + (idx + 1) + '/' + cfg.targets.length + ':</b> ' + t.name;
+      [...this.dots.children].forEach((d, i) => d.className = i < idx ? 'ok' : i === idx ? 'cur' : '');
+      UI.set('kv-dur', '0 ns'); this.btn.disabled = false; Sim.drive = { phi, on: false };
+    },
+    down() { if (st !== 'aim') return; st = 'drive'; Sim.drive = { phi, on: true }; Snd.humStart(); View.clearTrail(); },
+    up() {
+      if (st !== 'drive') return; st = 'judge'; Snd.humStop(); Sim.drive = { phi, on: false }; this.btn.disabled = true; tries++;
+      const err = PHYS.angleBetween(Sim.ens[0].s, Sim.target) * 180 / Math.PI, good = err <= 20;
+      if (good) { errs.push(err); UI.msg(err <= 6 ? 'מדויק! סטייה ' + fmt(err, 0) + '°' : 'קרוב. סטייה ' + fmt(err, 0) + '°', err <= 6 ? 'var(--green)' : 'var(--gold)'); Snd.good(); }
+      else { UI.msg('רחוק מהמטרה (' + fmt(err, 0) + '°). לנסות שוב', 'var(--red)'); Snd.bad(); }
+      Game.after(0.7, () => Game.readout(SHOTS, () => {
+        if (good) idx++;
+        if (idx >= cfg.targets.length) { const m = errs.reduce((a, b) => a + b, 0) / errs.length; Store.setBest(cfg.id, +m.toFixed(1), true);
+          Game.finish(m <= 6 ? 3 : m <= 12 ? 2 : 1, 'סטייה ממוצעת: ' + fmt(m, 1) + '° · ניסיונות: ' + tries); }
+        else this.show();
+      }));
+    },
+    update(dt) {
+      if (st === 'drive') {
+        const d = PILOT_RATE * dt; Sim.pulseStep(phi, d); ang += d;
+        UI.set('kv-dur', fmt(ang / (2 * Math.PI) * 1000 / RABI_MHZ, 0) + ' ns'); Snd.humSet(110 + 40 * (ang / Math.PI));
+        if (demoHold && ang >= cfg.targets[idx].th * 0.8) { demoHold = false; st = 'demo'; }
+        if (ang > 6 * Math.PI) this.btn._up();
+      }
+      const P0 = PHYS.p0(Sim.mean()); UI.setMeter('p0', fmt(P0, 2), P0);
+    },
+    demo() { if (cfg.axis) this.setPhi(cfg.targets[0].phi * 180 / Math.PI); st = 'drive'; Sim.drive = { phi, on: true }; demoHold = true; },
+    stop() { Snd.humStop(); },
+  }, cfg);
+  return L;
+}
+const PI = Math.PI;
+const LEVELS = [
+  pilotLevel({ id: 'flip', name: 'להפוך את הספין', sub: 'פולס π',
+    card: ['הספין מתחיל בצפון: המצב <b style="color:var(--pink)">' + K0 + '</b>, שזוהר תחת לייזר ירוק.', 'מיקרוגל מסובב אותו סביב ציר X. כל עוד מחזיקים את הכפתור, הספין מסתובב.', 'לשחרר בדיוק כשהחץ על העיגול הירוק.'],
+    learn: 'משך הפולס קובע את זווית הסיבוב. מצפון לדרום: <b>פולס π</b>. עד קו המשווה: <b>פולס π/2</b>. הלייזר הירוק גם קורא את הספין וגם מחזיר אותו ל-' + K0 + '.',
+    targets: [{ phi: 0, th: PI, name: 'הקוטב הדרומי, המצב הכהה' }, { phi: 0, th: PI / 2, name: 'קו המשווה: חצי בהיר, חצי כהה' }, { phi: 0, th: 3 * PI / 2, name: 'הצד השני של קו המשווה (דרך הדרום)' }] }),
+  pilotLevel({ id: 'equator', name: 'לקו המשווה', sub: 'פולס π/2 ופאזה', axis: true,
+    card: ['על קו המשווה הספין נמצא בסופרפוזיציה: גם ' + K0 + ' וגם ' + K1 + '.', 'הפאזה של המיקרוגל בוחרת את ציר הסיבוב: X, Y, או כל כיוון במישור.', 'לבחור ציר, להחזיק, ולשחרר על המטרה.'],
+    learn: 'הפאזה בוחרת את <b>קו האורך</b>, משך הפולס בוחר את <b>קו הרוחב</b>. כך מגיעים בפולס אחד לכל נקודה על כדור בלוך.',
+    targets: [{ phi: PI / 2, th: PI / 2, name: 'קו המשווה, בכיוון X' }, { phi: PI, th: PI / 2, name: 'קו המשווה, בכיוון Y' }, { phi: 3 * PI / 4, th: PI / 2, name: 'קו המשווה, בין X ל-Y' }, { phi: 340 * PI / 180, th: 2 * PI / 3, name: 'נקודה בחצי הדרומי' }] }),
+];
+
+/* ============================ MAIN ==================================== */
+(function main() {
+  const hash = location.hash.slice(1), args = {};
+  hash.split('&').forEach(p => { const [k, v] = p.split('='); if (k) args[k] = v == null ? true : v; });
+  if (args.test) {
+    const out = $('#testout'); out.style.display = 'block';
+    const fails = runSelfTests(s => { console.log(s); out.textContent += s + '\n'; });
+    out.style.color = fails ? '#ff8a8a' : '#bfffd8'; return;
+  }
+  Store.load(); UI.init();
+  if (!View.init($('#gl'))) { UI.show(h('div', 'card', '<h2>אין WebGL</h2><p>הדפדפן הזה לא מצליח להציג תלת־ממד.</p>')); return; }
+  Sim.reset(PHYS.env(), 1, [0, 0, 1]);
+  Game.demo = !!args.demo; Game.demoSteps = +args.demo || 6;   // #l=N&demo=K : scripted run, K sim steps per frame (for headless screenshots)
+  window.addEventListener('keydown', e => { if (e.code === 'Space' && Game.holdBtn && !Game.paused) { e.preventDefault(); if (!e.repeat) Game.holdBtn._down(); } });
+  window.addEventListener('keyup', e => { if (e.code === 'Space' && Game.holdBtn) Game.holdBtn._up(); });
+  if (args.l && LEVELS[+args.l - 1]) Game.start(+args.l - 1); else Game.menu();
+  let last = performance.now();
+  (function frame(now) { const dt = Game.demo ? 1 / 30 : Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; for (let k = 0; k < (Game.demo ? Game.demoSteps : 1); k++) Game.update(dt); View.render(dt, Sim); requestAnimationFrame(frame); })(last);
+})();
+
+</script>
+</body>
+</html>
