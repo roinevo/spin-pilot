@@ -833,7 +833,8 @@ function pilotLevel(cfg) {
       UI.kv('משך הפולס', 'kv-dur');
       if (cfg.strip) {   // every readout becomes a point: the player's own attempts trace out a Rabi oscillation
         strip = Plot({ x0: 0, x1: 160, y0: 1900, y1: 3200, xt: [0, 25, 50, 75, 100, 125, 150], yt: [[2100, 'כהה'], [3000, 'בהיר']], xlab: 'משך הפולס, ב-ns', ylab: 'פוטונים בכל מדידה (' + SHOTS.toLocaleString('en') + ' חזרות)', h: 112 }); stripPts = [];
-        strip.items = [{ type: 'pts', data: stripPts, color: '#ffd166', r: 3.4 }]; UI.add(strip.cv);
+        // the expected Rabi oscillation appears (faint) once two points are in: P0 = cos^2(pi * Omega * t)
+        strip.items = [{ type: 'curve', hide: true, color: '#5cd6ff66', dash: [3, 3], lw: 1.2, fn: t => SHOTS * PHYS.PH_PER_SHOT * PHYS.brightness(Math.pow(Math.cos(Math.PI * RABI_MHZ * t / 1000), 2)) }, { type: 'pts', data: stripPts, color: '#ffd166', r: 3.4 }]; UI.add(strip.cv);
         // histogram of short chunks (2,000 repetitions each): bright and dark overlap, which is why one measurement needs many repetitions
         hist = Plot({ x0: 24, x1: 84, y0: 0, y1: 1, xt: [[42, 'כהה 42'], [60, 'בהיר 60']], yt: [], xlab: 'פוטונים ב-2,000 חזרות: היסטוגרמה של כל המדידות', ylab: '', h: 78 }); bins = [];
         for (let k = 24; k < 84; k += 2) bins.push([k, 0]);
@@ -854,7 +855,7 @@ function pilotLevel(cfg) {
       if (good) { View.burst(Sim.target, err <= 6 ? 60 : 25); errs.push(err); UI.msg(err <= 6 ? 'מדויק! סטייה ' + fmt(err, 0) + '°' : 'קרוב. סטייה ' + fmt(err, 0) + '°', err <= 6 ? 'var(--green)' : 'var(--gold)'); Snd.good(); }
       else { UI.msg('רחוק מהמטרה (' + fmt(err, 0) + '°). לנסות שוב', 'var(--red)'); Snd.bad(); }
       Game.after(0.7, () => Game.readout(SHOTS, (n, P0r) => {
-        if (strip) stripPts.push([dur, n]);
+        if (strip) { stripPts.push([dur, n]); if (stripPts.length >= 2) strip.items[0].hide = false; }
         if (hist) for (let k = 0; k < 50; k++) { const c = PHYS.counts(P0r, 2000, Sim.rng), b = bins[Math.floor((c - 24) / 2)]; if (b) b[1]++; }
         if (good) idx++;
         if (idx >= cfg.targets.length) { const m = errs.reduce((a, b) => a + b, 0) / errs.length; Store.setBest(cfg.id, +m.toFixed(1), true);
