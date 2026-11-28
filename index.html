@@ -1174,7 +1174,10 @@ LEVELS.push((() => {
         else if (runs >= 5 && this.bestSt < 3) this.res.innerHTML += '<br><b style="color:var(--gold)">רמז:</b> חצי שני שהוא תמונת מראה של הראשון.';
       });
     },
-    end() { Store.setBest(this.id, +(best * 100).toFixed(1)); Game.finish(this.bestSt, 'השמירה הטובה ביותר: ' + fmt(best * 100, 1) + '% · הרצות: ' + runs); },
+    end() {       // reveal: how the three textbook blocks do under the same error (the worse of the two states)
+      const mine = block.slice(), ref = [['CPMG', [1, 1, 1, 1, 1, 1, 1, 1]], ['XY4', [0, 1, 0, 1, 0, 1, 0, 1]], ['XY8', [0, 1, 0, 1, 1, 0, 1, 0]]]
+        .map(([nm, bl]) => { block = bl; return nm + ' ' + fmt(Math.max(0, Math.min(...score())) * 100, 0) + '%'; }).join(' · '); block = mine;
+      Store.setBest(this.id, +(best * 100).toFixed(1)); Game.finish(this.bestSt, 'השמירה הטובה ביותר: ' + fmt(best * 100, 1) + '% · הרצות: ' + runs + '<br><span dir="ltr" style="color:var(--dim);font-size:13.5px">' + ref + '</span>'); },
     update() { const a = fid(SA), b = fid(SB); UI.setMeter('fa', fmt(Math.max(0, a) * 100, 0) + '%', a); UI.setMeter('fb', fmt(Math.max(0, b) * 100, 0) + '%', b); },
     demo() { block = [1, 1, 1, 1, 1, 1, 1, 1]; this.paint(); this.run(); },
     auto() { if (!busy && !runs) { block = [0, 1, 0, 1, 1, 0, 1, 0]; this.paint(); this.run(); } },
