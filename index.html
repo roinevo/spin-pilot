@@ -1365,7 +1365,8 @@ LEVELS.push((() => {
   if (args.test) {
     const out = $('#testout'); out.style.display = 'block';
     const fails = runSelfTests(s => { console.log(s); out.textContent += s + '\n'; });
-    out.style.color = fails ? '#ff8a8a' : '#bfffd8'; return;
+    out.style.color = fails ? '#ff8a8a' : '#bfffd8';
+    const back = document.createElement('a'); back.href = location.pathname; back.textContent = '← back to the game'; back.style.cssText = 'position:fixed;top:10px;right:14px;z-index:30;color:#5cd6ff;font:14px monospace'; document.body.appendChild(back); return;
   }
   Store.load(); UI.init(); window.addEventListener('pointerdown', () => { Snd.gest = true; }, { once: true });
   if (!View.init($('#gl'))) { UI.show(h('div', 'card', View.missing ? '<h2>הכדור לא נטען</h2><p>ספריית התלת־ממד (three.js) לא הגיעה מהרשת. לבדוק את החיבור ולרענן את הדף.</p>' : '<h2>אין WebGL</h2><p>הדפדפן הזה לא מצליח להציג תלת־ממד.</p>')); return; }
