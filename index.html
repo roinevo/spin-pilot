@@ -1258,7 +1258,7 @@ LEVELS.push((() => {
       this.tabs = chipRow(['פתיחה', 'בלוק', 'סיום'], i => { sel = ['pre', 'blk', 'post'][i]; this.paint(); }, 'sm');
       chipRow(['+ π/2', '+ π', '+ τ', '+ τ/2', '⌫'], i => { if (busy) return; const a = tl[sel]; if (i === 4) a.pop(); else if (a.length < 24) a.push(i === 0 ? p(0.5, 0) : i === 1 ? p(1, 0) : w(i === 2 ? 1 : 0.5)); this.dirty(); }, 'sm').style.direction = 'ltr';
       UI.kv('חזרות על הבלוק', 'kv-N'); UI.add(this.sN = slider(1, 16, 1, tl.N, v => { if (busy) { this.sN.value = tl.N; return; } tl.N = v; this.dirty(); }));
-      UI.kv('τ', 'kv-tau'); UI.add(this.sT = slider(0, 1, 0.002, tau / tmax, v => { tau = v * tmax; this.lab(); }));
+      UI.kv('הרצף כולו', 'kv-tot'); UI.kv('τ', 'kv-tau'); UI.add(this.sT = slider(0, 1, 0.002, tau / tmax, v => { tau = v * tmax; this.lab(); }));
       UI.row(UI.btn('לנגן', 'go', () => this.play()), UI.btn('סריקת τ', '', () => this.scan()));
       plot = Plot({ x0: 0, x1: tmax, y0: 0.66, y1: 1.05, xt: [], yt: [0.7, 0.85, 1], xlab: 'τ, ב-µs', ylab: 'פלואורסנציה' });
       plot.onpick = x => { if (mode !== 'sig') return; tau = x; this.sT.value = tau / tmax; this.lab(); }; UI.add(plot.cv);
@@ -1273,7 +1273,8 @@ LEVELS.push((() => {
       UI.add(h('p', 'sub', 'רעש קפוא: T2* = 2 µs. רעש איטי: אותו רוחב, זמן קורלציה 200 µs. גל AC: משרעת ' + AC_B * 1000 + ' kHz, פאזה אקראית (הקו הוורוד במסנן). עם תדר ראבי Ω סופי, הפולס נמשך זמן, והיסט התדר מטה את ציר הסיבוב שלו.'));
       View.setView(0.62, 0.55); this.dirty();
     },
-    lab() { UI.set('kv-tau', fmt(tau, tmax > 10 ? 1 : 2) + ' µs'); if (mode === 'sig') plot.items[2].x = tau; },
+    lab() { const q = build(tau); let T = 0, np = 0; q.forEach(o => { if (o.k === 'w') T += o.t; else np++; }); UI.set('kv-tot', np + ' פולסים · ' + fmt(T, T >= 100 ? 0 : 2) + ' µs');
+      UI.set('kv-tau', fmt(tau, tmax > 10 ? 1 : 2) + ' µs'); if (mode === 'sig') plot.items[2].x = tau; },
     dirty() {                       // anything changed: old data no longer describes the experiment
       scanTok++; busy = false; pts = []; played = [];
       if (mode === 'sig') { Object.assign(plot.o, { x0: 0, x1: tmax, y0: 0.66, y1: 1.05, xt: [0, 1, 2, 3, 4, 5].map(i => +(tmax * i / 5).toFixed(1)), yt: [0.7, 0.85, 1], xlab: 'τ, ב-µs', ylab: 'פלואורסנציה' });
