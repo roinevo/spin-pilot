@@ -527,7 +527,8 @@ const View = (() => {
     clock += dt;
     // adaptive quality: if real frames stay slower than ~28 fps for a while, drop to pixel ratio 1 (weak phones)
     { const now = performance.now(), real = now - lastT; lastT = now;
-      if (real > 36 && real < 400) slowN++; else slowN = Math.max(0, slowN - 1);
+      if (now - (Game.heavyT || 0) < 600) slowN = 0;                 // a CPU-heavy scan is not a slow GPU
+      else if (real > 36 && real < 400) slowN++; else slowN = Math.max(0, slowN - 1);
       if (slowN > 40 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); W = 0; slowN = 0; console.log('[info] pixel ratio lowered for speed'); } }
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (w !== W || h !== H) { W = w; H = h; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
@@ -697,7 +698,7 @@ const UI = {
     if (cv.width !== Math.round(w * r)) { cv.width = Math.round(w * r); cv.height = Math.round(hh * r); }
     const g = cv.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, hh);
     let np = 0, T = 0; for (const o of seq) { if (o.k === 'p') np++; else T += o.t; }
-    const pw = Math.max(1.5, Math.min(9, w * 0.45 / Math.max(np, 1))), free = w - 2 - np * pw, base = hh - 5, Tn = Math.max(T, Sim.dScale || 0);   // dScale: time that fills the strip
+    const pw = Math.min(Math.max(1.5, Math.min(9, w * 0.45 / Math.max(np, 1))), (w - 2) * 0.6 / Math.max(np, 1)), free = Math.max(0, w - 2 - np * pw), base = hh - 5, Tn = Math.max(T, Sim.dScale || 0);   // dScale: time that fills the strip
     g.strokeStyle = '#3a4a66'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, base + 0.5); g.lineTo(w, base + 0.5); g.stroke();
     let x = 1, cur = 1; const prog = Sim.dprog || 0;
     seq.forEach((o, i) => {
@@ -749,7 +750,7 @@ const Game = {
     if (done.length) c.appendChild(h('details', 'about', '<summary>המחברת: מה למדנו עד עכשיו (' + done.length + ')</summary>' + done.map(L => '<p><b style="color:var(--gold)">' + L.name + '.</b> ' + L.learn + '</p>').join('')));
     c.appendChild(h('p', 'dim', 'אפשר לגרור את הכדור כדי לסובב את המבט. במקלדת: רווח = להחזיק, חיצים = פאזה, Enter = להריץ.'));
     if (Object.keys(Store.d.stars).length || Object.keys(Store.d.best).length) {      // two taps to wipe stars and bests
-      const rb = h('button', '', 'לאפס את ההתקדמות'); rb.style.cssText = 'background:none;border:none;color:var(--dim);font:12px inherit;font-family:inherit;text-decoration:underline;cursor:pointer;padding:6px 0';
+      const rb = h('button', '', 'לאפס את ההתקדמות'); rb.style.cssText = 'background:none;border:none;color:var(--dim);font-size:12px;font-family:inherit;text-decoration:underline;cursor:pointer;padding:6px 0';
       let armed = false; rb.onclick = () => { if (!armed) { armed = true; rb.textContent = 'למחוק כוכבים ושיאים? ללחוץ שוב לאישור'; rb.style.color = 'var(--red)'; return; }
         Store.d.stars = {}; Store.d.best = {}; Store.save(); Snd.tick(); this.menu(); };
       c.appendChild(rb); }
@@ -757,7 +758,7 @@ const Game = {
   },
   start(i) {
     if (this.lvl && this.lvl.stop) this.lvl.stop();
-    this.timers = []; this.count = null; Snd.humStop(); this.holdBtn = null;
+    this.timers = []; this.count = null; Store.fresh = false; Snd.humStop(); this.holdBtn = null;
     this.idx = i; const L = this.lvl = LEVELS[i]; this.paused = true; this.finished = false; this.clock = 0;
     UI.clear(); View.setView(0.62, 0.30); UI.title((i + 1) + '. ' + L.name, L.sub); L.start();
     const c = h('div', 'card');
@@ -951,7 +952,7 @@ LEVELS.push((() => {
       sl = slider(0, TMAX, 0.02, tau, v => { tau = v; plot.items[2].x = v; UI.set('kv-tau', fmt(v, 2) + ' µs'); });
       plot.onpick = x => { tau = Math.round(x * 50) / 50; sl.value = tau; plot.items[2].x = tau; UI.set('kv-tau', fmt(tau, 2) + ' µs'); };
       UI.kv('זמן המתנה τ', 'kv-tau'); UI.add(sl);
-      this.bRun = UI.btn('להריץ', '', () => this.run()); this.bScan = UI.btn('סריקה מהירה', '', () => this.scan()); UI.row(this.bRun, this.bScan);
+      this.bRun = UI.btn('להריץ', '', () => this.run()); this.bRun.dataset.enter = '1'; this.bScan = UI.btn('סריקה מהירה', '', () => this.scan()); UI.row(this.bRun, this.bScan);
       UI.kv('הניחוש: δ', 'kv-d'); UI.add(this.gs = slider(0.05, 2, 0.001, guess, v => this.setGuess(v)));
       UI.kv('השדה: B = δ/γ', 'kv-b');
       UI.row(UI.btn('לנעול ניחוש', 'go', () => this.lock()));
@@ -1092,7 +1093,7 @@ LEVELS.push((() => {
       plot.items = [{ type: 'h', y: THR, color: '#3dff8a', lw: 1.5 }, { type: 'line', data: trace, color: '#5cd6ff', lw: 1.6 }];
       Sim.reset(env, NENS, [0, 0, 1], true); Sim.hideTrail = true; Sim.visRate = Math.max(7, (n + 0.5) * PI / 1.3); Sim.speed = T / 2.6;
       Sim.play([PHYS.P(PHYS.X, PI / 2), ...PHYS.ddSeq(n, T, [PHYS.Y])], () => {
-        const c = coh(n, T); pts.push([n, c]); busy = false; this.bRun.disabled = false; this.finalC = c; live = false; Game.after(1.1, () => { if (!live) this.axes(); });
+        const c = coh(n, T); pts.push([n, c]); busy = false; this.bRun.disabled = false; this.finalC = c; trace.push([T, c]); live = false; Game.after(1.1, () => { if (!live) this.axes(); });
         if (c >= THR) { used[r] = n; UI.msg('נשארו ' + fmt(c * 100, 0) + '% עם ' + n + ' פולסים' + (n > ROUNDS[r].min * 1.3 ? '. אפשר גם בפחות' : n === ROUNDS[r].min ? '. המינימום!' : ''), 'var(--green)', 1.8); Snd.good(); r++; busy = true;
           Game.after(1.7, () => { busy = false; if (r >= ROUNDS.length) this.done(); else this.round(); }); }
         else { UI.msg('נשארו רק ' + fmt(c * 100, 0) + '%. צריך יותר פולסים', 'var(--red)', 1.8); Snd.bad(); }
@@ -1225,7 +1226,7 @@ LEVELS.push((() => {
           const tau = a + (b - a) * i / NPT, s = sig(tau, n), times = PHYS.piTimes(n, n * tau);
           pts.push([tau, PHYS.counts((1 + s) / 2, SHOTS7, Sim.rng) / (SHOTS7 * PHYS.PH_PER_SHOT)]);
           if (k === 0) { for (const m of Sim.ens) m.s = PHYS.rotz([0, -1, 0], PHYS.acPhase(times, n * tau, bOf(hidden), hidden.f, m.alpha));
-            Sim.diagram = [PHYS.P(PHYS.X, PI / 2), ...PHYS.ddSeq(n, n * tau, PHYS.XY8), PHYS.P(PHYS.X, PI / 2)]; Sim.dprog = 1e9; Sim.dScale = n * X1;
+            Sim.diagram = [PHYS.P(PHYS.X, PI / 2), ...PHYS.ddSeq(n, n * tau, PHYS.XY8), PHYS.P(PHYS.MX, PI / 2)]; Sim.dprog = 1e9; Sim.dScale = n * X1;
             UI.setMeter('coh', fmt(Math.max(0, s) * 100, 0) + '%', s); UI.setMeter('tau', fmt(tau, 3), (tau - a) / (b - a)); if (i % 6 === 0) Snd.blip(300 + 600 * Math.max(0, s), 0.04, 'sine', 0.035); }
         }
         if (i <= NPT) Game.after(0.03, step); else { busy = false; this.bScan.disabled = false; scans++;
@@ -1286,7 +1287,7 @@ LEVELS.push((() => {
       UI.row(UI.btn('לנגן', 'go', () => this.play()), UI.btn('סריקת τ', '', () => this.scan()));
       plot = Plot({ x0: 0, x1: tmax, y0: 0.66, y1: 1.05, xt: [], yt: [0.7, 0.85, 1], xlab: 'τ, ב-µs', ylab: 'פלואורסנציה' });
       plot.onpick = x => { if (mode !== 'sig') return; tau = x; this.sT.value = tau / tmax; this.lab(); }; UI.add(plot.cv);
-      this.md = chipRow(['האות מול τ', 'מסנן התדרים של הרצף'], i => { mode = i ? 'filt' : 'sig'; this.dirty(); }, 'sm');
+      this.md = chipRow(['האות מול τ', 'מסנן התדרים של הרצף'], i => { const m = i ? 'filt' : 'sig'; if (m === mode) return; mode = m; this.setPlot(); this.lab(); this.paint(); }, 'sm');
       this.rng = chipRow(['עד 2 µs', 'עד 10 µs', 'עד 50 µs'], i => { tmax = [2, 10, 50][i]; tau = Math.min(tau, tmax); this.sT.value = tau / tmax; this.dirty(); }, 'sm');
       UI.add(h('p', 'goal', '<b>הסביבה</b>'));
       UI.kv('היסט תדר δ', 'kv-d0'); UI.add(slider(0, 1, 0.01, 0, v => { E.d0 = v; this.dirty(); }));
@@ -1300,11 +1301,16 @@ LEVELS.push((() => {
     lab() { const q = build(tau); let T = 0, np = 0; q.forEach(o => { if (o.k === 'w') T += o.t; else np++; }); UI.set('kv-tot', np + ' פולסים · ' + fmt(T, T >= 100 ? 0 : 2) + ' µs');
       UI.set('kv-tau', fmt(tau, tmax > 10 ? 1 : 2) + ' µs'); if (mode === 'sig') plot.items[2].x = tau; },
     dirty() {                       // anything changed: old data no longer describes the experiment
-      scanTok++; busy = false; pts = []; played = [];
+      scanTok++; busy = false; pts = []; played = []; this.setPlot(); this.refresh();
+    },
+    setPlot() {                     // only the plot's axes and items; keeps measured data (used when switching view)
       if (mode === 'sig') { Object.assign(plot.o, { x0: 0, x1: tmax, y0: 0.66, y1: 1.05, xt: [0, 1, 2, 3, 4, 5].map(i => +(tmax * i / 5).toFixed(1)), yt: [0.7, 0.85, 1], xlab: 'τ, ב-µs', ylab: 'פלואורסנציה' });
         plot.items = [{ type: 'pts', data: pts, color: '#ff4d8d', r: 2.3 }, { type: 'pts', data: played, color: '#5cd6ff', r: 4 }, { type: 'v', x: tau, color: '#ffd16688' }]; }
       else { Object.assign(plot.o, { x0: 0, x1: 2, y0: 0, y1: 1.05, xt: [0, 0.5, 1, 1.5, 2], yt: [0, 0.5, 1], xlab: 'תדר ההפרעה, ב-MHz', ylab: 'כמה הרצף מרגיש כל תדר (ב-τ הנוכחי)' });
-        plot.items = [{ type: 'curve', fn: f => { const q = flips(tau); return PHYS.filterFn(q.times, q.T, f); }, color: '#5cd6ff', n: 300, lw: 1.8 }, { type: 'v', x: E.acF > 0 ? E.acF : -9, color: '#ff4d8d', lw: 1.5 }]; }
+        let q = null, qf = -1;       // the pulse times are rebuilt once per frame, not once per plotted point
+        plot.items = [{ type: 'curve', fn: f => { if (qf !== Game.frameT || !q) { q = flips(tau); qf = Game.frameT; } return PHYS.filterFn(q.times, q.T, f); }, color: '#5cd6ff', n: 300, lw: 1.8 }, { type: 'v', x: E.acF > 0 ? E.acF : -9, color: '#ff4d8d', lw: 1.5 }]; }
+    },
+    refresh() {
       UI.set('kv-N', '× ' + tl.N); this.sN.value = tl.N; UI.set('kv-d0', fmt(E.d0, 2) + ' MHz  (B = ' + fmt(E.d0 / PHYS.GAMMA, 1) + ' µT)');
       UI.set('kv-ac', E.acF > 0 ? fmt(E.acF, 2) + ' MHz' : 'כבוי'); UI.set('kv-eps', fmt(E.eps * 100, 1) + '%');
       this.lab(); this.paint(); Sim.reset(env(), 90, [0, 0, 1], true); Sim.hideTrail = true;
@@ -1326,7 +1332,7 @@ LEVELS.push((() => {
     scan() {
       if (busy) return; if (mode !== 'sig') { mode = 'sig'; this.dirty(); } busy = true; const tok = ++scanTok, e = env(), NP = 80; let i = 0; pts.length = 0;
       try { plot.cv.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
-      const step = () => { if (tok !== scanTok) return;
+      const step = () => { if (tok !== scanTok) return; Game.heavyT = performance.now();
         const t = tmax * i / NP, ens = PHYS.ensemble(E.noise || E.acF > 0 ? 160 : 1, e, Sim.rng, [0, 0, 1]); let z = 0;
         for (const m of ens) { PHYS.runSeq(build(t), e, m, Sim.rng); z += m.s[2]; }
         const P0 = (1 + z / ens.length) / 2; pts.push([t, PHYS.counts(P0, SHOTS, Sim.rng) / (SHOTS * PHYS.PH_PER_SHOT)]);
@@ -1367,7 +1373,7 @@ LEVELS.push((() => {
       const err = PHYS.angleBetween(Sim.ens[0].s, Sim.target) * 180 / PI;
       if (err <= 15) { const p = Math.round(100 - 4 * err) + 10 * Math.min(combo, 5); score += p; hits++; combo++; errSum += err; bestCombo = Math.max(bestCombo, combo); View.burst(Sim.target, 45); UI.msg('+' + p, err <= 6 ? 'var(--green)' : 'var(--gold)', 0.7); Snd.good(); this.next(); }
       else { combo = 0; UI.msg('החטאה: ' + fmt(err, 0) + '°', 'var(--red)', 0.7); Snd.bad(); }
-      st = 'wait'; Game.after(0.25, () => { if (st !== 'wait') return; Sim.setAll([0, 0, 1]); View.clearTrail(); st = 'aim'; });
+      st = 'wait'; Game.after(0.25, () => { if (st !== 'wait') return; Sim.setAll([0, 0, 1]); View.clearTrail(); st = 'aim'; if (this.btn.classList.contains('down')) this.down(); });
     },
     update(dt) {
       if (st === 'drive') { const d = RATE * dt; Sim.pulseStep(phi, d); ang += d; Snd.humSet(110 + 40 * (ang / PI)); if (ang > 4 * PI) this.btn._up(); }
@@ -1404,7 +1410,7 @@ LEVELS.push((() => {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (Game.holdBtn) Game.holdBtn._up(); Snd.humStop(); } });
   // desktop keys: Enter = the green action button (or the card's button), arrows = microwave phase
   window.addEventListener('keydown', e => {
-    if (e.code === 'Enter') { const b = document.querySelector(Game.paused ? '#overlay .btn.go' : '#panel .btn.go:not(:disabled)'); if (b && document.activeElement !== b) { e.preventDefault(); b.click(); } }
+    if (e.code === 'Enter') { if (e.repeat) return; const b = document.querySelector(Game.paused ? '#overlay .btn.go' : '#panel [data-enter]:not(:disabled), #panel .btn.go:not(:disabled)'); if (b && document.activeElement !== b) { e.preventDefault(); b.click(); } }
     else if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && !Game.paused && Game.lvl && Game.lvl.nudge && e.target.tagName !== 'INPUT') { e.preventDefault(); Game.lvl.nudge(e.code === 'ArrowRight' ? 1 : -1); }
   });
   window.addEventListener('keyup', e => { if (e.code === 'Space' && Game.holdBtn) Game.holdBtn._up(); });
