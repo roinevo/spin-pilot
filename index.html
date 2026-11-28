@@ -1001,7 +1001,7 @@ LEVELS.push((() => {
 /* ---- level 4: the dephasing fan (T2*) and the invention of the echo ---- */
 LEVELS.push((() => {
   const T2S = 2, TGTS = [8, 5], TEND = 10.5, N = 220;      // two rounds: once the echo is found, aim it at a different time
-  let env, st, pend, curve, old, marks, cohAt, tries, plot, auto, TGT = TGTS[0], rnd, got;
+  let env, st, pend, curve, old, marks, cohAt, tries, plot, auto, TGT = TGTS[0], rnd, got, kinds = [];
   const L = {
     id: 'fan', name: 'המניפה', sub: 'T2* והד ספין',
     card: ['בכל חזרה על הניסוי השדה מעט שונה, ולכן גם קצב הסיבוב: המהירים באדום, האיטיים בכחול.', 'המניפה נפתחת, והחץ הממוצע מתכווץ. כך הולכת לאיבוד הקוהרנטיות, תוך T2*.', 'המשימה: מניפה סגורה בדיוק ב-t = ' + TGTS[0] + ' µs. הכלים: פולסים בזמן הנכון.'],
@@ -1019,14 +1019,14 @@ LEVELS.push((() => {
       View.setView(0.62, 0.62); this.ready();
     },
     ready() {
-      Sim.reset(env, N, [0, 0, 1], true); st = 'ready'; pend = 0; curve = []; marks = []; cohAt = null;
+      Sim.reset(env, N, [0, 0, 1], true); st = 'ready'; pend = 0; curve = []; marks = []; kinds = []; cohAt = null;
       this.goal.innerHTML = ltrFix('<b>מטרה ' + (rnd + 1) + '/' + TGTS.length + ':</b> קוהרנטיות גבוהה בקו הירוק, t = ' + TGT + ' µs.');
       this.bGo.disabled = false; this.bPi.disabled = this.bHalf.disabled = true;
       plot.items = [{ type: 'v', x: TGT, color: '#3dff8a', lw: 2 }, ...old.map(c => ({ type: 'line', data: c, color: '#3a4a66', lw: 1.2 })), { type: 'line', data: curve, color: '#5cd6ff', lw: 2 }];
     },
     go() { if (st !== 'ready') return; st = 'prep'; this.bGo.disabled = true; Sim.visRate = 5; Sim.play([PHYS.P(PHYS.X, PI / 2)], () => { st = 'run'; Sim.t = 0; Sim.diagram = null; this.bPi.disabled = this.bHalf.disabled = false; View.clearTrail(); }); },
     fire(th) { if (st !== 'run' || pend > 0) return; { const d = Game.sinceFrame(); if (d > 0 && cohAt == null && Sim.t + d < TGT) Sim.waitStep(d); }   // the tap counts at its own moment, not one frame late
-      pend = th; marks.push(Sim.t); plot.items.push({ type: 'v', x: Sim.t, color: '#ffd166', dash: [3, 3] }); Sim.drive = { phi: 0, on: true }; Snd.blip(th > 2 ? 520 : 390, 0.12, 'square', 0.06); },
+      pend = th; marks.push(Sim.t); kinds.push(th); plot.items.push({ type: 'v', x: Sim.t, color: '#ffd166', dash: [3, 3] }); Sim.drive = { phi: 0, on: true }; Snd.blip(th > 2 ? 520 : 390, 0.12, 'square', 0.06); },
     update(dt) {
       if (st === 'run') {
         if (pend > 0) { const d = Math.min(pend, 9 * dt); Sim.pulseStep(0, d); pend -= d; if (pend <= 1e-9) { pend = 0; Sim.drive = null; } }
@@ -1045,6 +1045,8 @@ LEVELS.push((() => {
       st = 'done'; tries++; this.bPi.disabled = this.bHalf.disabled = true; const c = cohAt || 0;
       if (c >= 0.6) { if (rnd === TGTS.length - 1) Store.setBest(this.id, +((got.reduce((a, b) => a + b, 0) + c) / TGTS.length * 100).toFixed(1));
         got.push(c); Snd.good();
+        if (marks.length === 1 && kinds[0] > 2) { const t1 = marks[0];      // reveal: the textbook echo, a Gaussian of width T2* centred at twice the pulse time
+          plot.items.push({ type: 'curve', fn: t => Math.exp(-Math.pow((t < t1 ? t : t - 2 * t1) / T2S, 2)), color: '#3dff8a', dash: [4, 3], lw: 1.4 }); }
         if (++rnd < TGTS.length) { UI.msg('הד! ' + fmt(c * 100, 0) + '%. ועכשיו ב-' + TGTS[rnd] + ' µs', 'var(--green)', 2.4); TGT = TGTS[rnd]; old = []; Game.after(2.2, () => this.ready()); return; }
         const m = got.reduce((a, b) => a + b, 0) / got.length;
         Game.after(0.8, () => Game.finish(m >= 0.95 ? 3 : m >= 0.85 ? 2 : 1, 'קוהרנטיות בהד: ' + got.map(v => fmt(v * 100, 0) + '%').join(', ') + ' · ניסיונות: ' + tries)); return; }
