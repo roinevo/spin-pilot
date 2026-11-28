@@ -962,7 +962,7 @@ LEVELS.push((() => {
     },
     round() {
       const R = RND[rnd]; delta = Math.round((R.lo + (R.hi - R.lo) * Math.random()) * 1000) / 1000;
-      env = PHYS.env({ d0: delta, sig: PHYS.sigFromT2s(T2S) }); Sim.reset(env, 70, [0, 0, 1], true); pts.length = 0; this.lockUI(false);
+      env = PHYS.env({ d0: delta, sig: PHYS.sigFromT2s(T2S) }); Sim.reset(env, 70, [0, 0, 1], true); pts.length = 0; this.lockUI(false); plot.items.length = 3;
       this.goal.innerHTML = ltrFix(rnd === 0 ? '<b>שדה 1/2:</b> למדוד, ואז להתאים את העקומה הצהובה לנקודות.' : '<b>שדה 2/2:</b> שדה חלש בהרבה. התנודה איטית מ-T2*, וצריך להתאים בזהירות.');
       this.gs.value = R.g0; this.setGuess(R.g0);
     },
@@ -986,6 +986,7 @@ LEVELS.push((() => {
       if (busy) return; const err = Math.abs(guess - delta) / delta * 100, tol = RND[rnd].tol;
       if (err > tol[2]) { UI.msg(guess < delta ? 'עוד לא: הנקודות מתנדנדות מהר יותר מהעקומה' : 'עוד לא: הנקודות מתנדנדות לאט יותר מהעקומה', 'var(--red)', 2.4); Snd.bad(); return; }
       res.push({ err, st: err < tol[0] ? 3 : err < tol[1] ? 2 : 1, d: delta }); Snd.good();
+      { const dTrue = delta; plot.items.push({ type: 'curve', fn: t => model(dTrue, t), color: '#3dff8a', lw: 1.6 }); }      // reveal the true fringe in green
       if (++rnd < RND.length) { UI.msg('B = ' + fmt(delta / PHYS.GAMMA, 1) + ' µT. טעות ' + fmt(err, 1) + '%', 'var(--green)', 2.2); this.lockUI(true); Game.after(2.0, () => this.round()); return; }
       Store.setBest(this.id, +(res[0].err + res[1].err).toFixed(2), true);
       Game.finish(Math.min(res[0].st, res[1].st), 'השדות: ' + res.map(q => fmt(q.d / PHYS.GAMMA, 1) + ' µT (טעות ' + fmt(q.err, 1) + '%)').join(' · '));
