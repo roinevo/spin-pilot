@@ -740,6 +740,11 @@ const Game = {
     const done = LEVELS.filter(L => !L.free && Store.stars(L.id) > 0 && L.learn);
     if (done.length) c.appendChild(h('details', 'about', '<summary>המחברת: מה למדנו עד עכשיו (' + done.length + ')</summary>' + done.map(L => '<p><b style="color:var(--gold)">' + L.name + '.</b> ' + L.learn + '</p>').join('')));
     c.appendChild(h('p', 'dim', 'אפשר לגרור את הכדור כדי לסובב את המבט. במקלדת: רווח = להחזיק, חיצים = פאזה, Enter = להריץ.'));
+    if (Object.keys(Store.d.stars).length || Object.keys(Store.d.best).length) {      // two taps to wipe stars and bests
+      const rb = h('button', '', 'לאפס את ההתקדמות'); rb.style.cssText = 'background:none;border:none;color:var(--dim);font:12px inherit;font-family:inherit;text-decoration:underline;cursor:pointer;padding:6px 0';
+      let armed = false; rb.onclick = () => { if (!armed) { armed = true; rb.textContent = 'למחוק כוכבים ושיאים? ללחוץ שוב לאישור'; rb.style.color = 'var(--red)'; return; }
+        Store.d.stars = {}; Store.d.best = {}; Store.save(); Snd.tick(); this.menu(); };
+      c.appendChild(rb); }
     UI.show(c);
   },
   start(i) {
