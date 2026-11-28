@@ -784,6 +784,7 @@ const Game = {
     if (this.paused || !this.lvl) return;
     this.clock = (this.clock || 0) + dt; if (this.freeze && this.clock >= this.freeze) { this.paused = true; return; }   // &freeze=T : stop at game time T (screenshots)
     for (let i = this.timers.length - 1; i >= 0; i--) { const t = this.timers[i]; t.t -= dt; if (t.t <= 0) { this.timers.splice(i, 1); t.fn(); } }
+    if (this.count && Math.random() < dt * 55 * (PHYS.brightness(this.count.P0) - 0.45)) Snd.blip(1800 + 1600 * Math.random(), 0.012, 'square', 0.018);   // photon-counter clicks: the dark state clicks less
     if (this.count) { this.count.t += dt; UI.setMeter('ph', Math.round(this.count.n * Math.min(1, this.count.t / this.count.dur)).toLocaleString('en'), Math.min(1, this.count.t / this.count.dur) * PHYS.brightness(this.count.P0)); }
     if (this.auto && this.lvl.auto) this.lvl.auto();
     if (this.lvl.update) this.lvl.update(dt);
