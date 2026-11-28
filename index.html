@@ -1022,7 +1022,8 @@ LEVELS.push((() => {
       plot.items = [{ type: 'v', x: TGT, color: '#3dff8a', lw: 2 }, ...old.map(c => ({ type: 'line', data: c, color: '#3a4a66', lw: 1.2 })), { type: 'line', data: curve, color: '#5cd6ff', lw: 2 }];
     },
     go() { if (st !== 'ready') return; st = 'prep'; this.bGo.disabled = true; Sim.visRate = 5; Sim.play([PHYS.P(PHYS.X, PI / 2)], () => { st = 'run'; Sim.t = 0; Sim.diagram = null; this.bPi.disabled = this.bHalf.disabled = false; View.clearTrail(); }); },
-    fire(th) { if (st !== 'run' || pend > 0) return; pend = th; marks.push(Sim.t); plot.items.push({ type: 'v', x: Sim.t, color: '#ffd166', dash: [3, 3] }); Sim.drive = { phi: 0, on: true }; Snd.blip(th > 2 ? 520 : 390, 0.12, 'square', 0.06); },
+    fire(th) { if (st !== 'run' || pend > 0) return; { const d = Game.sinceFrame(); if (d > 0 && cohAt == null && Sim.t + d < TGT) Sim.waitStep(d); }   // the tap counts at its own moment, not one frame late
+      pend = th; marks.push(Sim.t); plot.items.push({ type: 'v', x: Sim.t, color: '#ffd166', dash: [3, 3] }); Sim.drive = { phi: 0, on: true }; Snd.blip(th > 2 ? 520 : 390, 0.12, 'square', 0.06); },
     update(dt) {
       if (st === 'run') {
         if (pend > 0) { const d = Math.min(pend, 9 * dt); Sim.pulseStep(0, d); pend -= d; if (pend <= 1e-9) { pend = 0; Sim.drive = null; } }
