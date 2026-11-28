@@ -974,7 +974,7 @@ LEVELS.push((() => {
     lock() {
       if (pts.length < 6) { UI.msg('קודם למדוד כמה נקודות', 'var(--gold)'); Snd.bad(); return; }
       if (busy) return; const err = Math.abs(guess - delta) / delta * 100, tol = RND[rnd].tol;
-      if (err > tol[2]) { UI.msg('העקומה עדיין לא יושבת על הנקודות', 'var(--red)'); Snd.bad(); return; }
+      if (err > tol[2]) { UI.msg(guess < delta ? 'עוד לא: הנקודות מתנדנדות מהר יותר מהעקומה' : 'עוד לא: הנקודות מתנדנדות לאט יותר מהעקומה', 'var(--red)', 2.4); Snd.bad(); return; }
       res.push({ err, st: err < tol[0] ? 3 : err < tol[1] ? 2 : 1, d: delta }); Snd.good();
       if (++rnd < RND.length) { UI.msg('B = ' + fmt(delta / PHYS.GAMMA, 1) + ' µT. טעות ' + fmt(err, 1) + '%', 'var(--green)', 2.2); this.lockUI(true); Game.after(2.0, () => this.round()); return; }
       Store.setBest(this.id, +(res[0].err + res[1].err).toFixed(2), true);
