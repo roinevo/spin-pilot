@@ -116,7 +116,9 @@ details.about p{font-size:13.5px;margin:6px 0;color:#b9c6da}
 .lvl:not(:disabled):hover{border-color:var(--cyan)}
 .lvl:last-child:nth-child(odd){grid-column:1/-1}
 .stars{font-size:44px;letter-spacing:8px;text-align:center;color:#2a3550;direction:ltr;margin:4px 0}
-.stars b{color:var(--gold);text-shadow:0 0 18px #ffd16699;font-weight:400}
+.stars b{color:var(--gold);text-shadow:0 0 18px #ffd16699;font-weight:400;display:inline-block;animation:pop .45s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes pop{0%{transform:scale(0) rotate(-40deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
+.lvl.next{border-color:#3dff8a88;box-shadow:0 0 14px #3dff8a22 inset}
 .learn{border-inline-start:3px solid var(--green);padding:6px 10px;background:#0c1a17;border-radius:6px;font-size:14.5px!important}
 #testout{position:fixed;inset:0;overflow:auto;background:#05070d;color:#cfe;font:13px/1.5 monospace;padding:14px;direction:ltr;
   display:none;z-index:20;white-space:pre-wrap;user-select:text}
@@ -596,7 +598,7 @@ const Snd = {
   good() { this.blip(660, 0.12, 'triangle', 0.1, 990); this.buzz(20); },
   bad() { this.blip(220, 0.18, 'sawtooth', 0.06, 140); this.buzz([30, 40, 30]); },
   laser() { this.blip(1400, 0.35, 'sine', 0.05, 700); },
-  win() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.blip(f, 0.18, 'triangle', 0.1), i * 95)); },
+  win(n) { [659, 784, 1047].slice(0, n || 3).forEach((f, i) => setTimeout(() => this.blip(f, 0.22, 'triangle', 0.11), 150 + i * 280)); },
   humStart() { if (!this.on || this.hum) return; const c = this.ensure(); if (!c) return; const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = 110; f.type = 'lowpass'; f.frequency.value = 520; f.Q.value = 4;
     g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(0.05, c.currentTime + 0.05); o.connect(f); f.connect(g); g.connect(c.destination); o.start(); this.hum = { o, g }; },
   humSet(f) { if (this.hum) this.hum.o.frequency.value = f; },
@@ -717,9 +719,11 @@ const Game = {
     const tot = LEVELS.reduce((a, L) => a + (L.free ? 0 : Store.stars(L.id)), 0), max = 3 * LEVELS.filter(L => !L.free).length;
     if (tot) c.appendChild(h('p', 'dim', '<span style="color:var(--gold)">★ ' + tot + ' / ' + max + '</span>' + (tot === max ? ' · כל הכוכבים. טיסה מושלמת!' : '')));
     const g = h('div', 'lvls');
+    const nextIdx = LEVELS.findIndex(L => !L.free && !Store.stars(L.id));
     LEVEL_NAMES.forEach((nm, i) => {
       const L = LEVELS[i];
       const b = h('button', 'lvl', '<span class="st">' + (L ? (L.free ? '∞' : starStr(Store.stars(L.id))) : '') + '</span>' + (i + 1) + '. ' + nm[0] + '<small>' + (L ? nm[1] : 'בקרוב') + '</small>');
+      if (i === nextIdx) b.classList.add('next');
       if (!L) b.disabled = true; else b.onclick = () => { Snd.ensure(); Snd.tick(); Game.start(i); };
       g.appendChild(b);
     });
@@ -746,10 +750,10 @@ const Game = {
     if (this.demo) { UI.hide(); this.paused = false; if (!this.auto && L.demo) L.demo(); }
   },
   finish(stars, line) {
-    const L = this.lvl; Store.setStars(L.id, stars); this.paused = true; this.finished = true; if (this.auto) console.log('[play] ' + L.id + ' finished, stars=' + stars + ' :: ' + line); Snd.humStop(); Snd.win();
+    const L = this.lvl; Store.setStars(L.id, stars); this.paused = true; this.finished = true; Snd.humStop(); Snd.win(stars); if (this.auto) console.log('[play] ' + L.id + ' finished, stars=' + stars + ' :: ' + line); 
     const c = h('div', 'card');
-    c.appendChild(h('h2', '', '<small>שלב ' + (this.idx + 1) + ' הושלם</small>' + L.name));
-    c.appendChild(h('div', 'stars', '<b>' + '★'.repeat(stars) + '</b>' + '★'.repeat(3 - stars)));
+    c.appendChild(h('h2', '', '<small>' + (L.id === 'race' ? 'הזמן נגמר' : 'שלב ' + (this.idx + 1) + ' הושלם') + '</small>' + L.name));
+    c.appendChild(h('div', 'stars', Array.from({ length: stars }, (_, i) => '<b style="animation-delay:' + (0.15 + 0.28 * i) + 's">★</b>').join('') + '★'.repeat(3 - stars)));
     if (line) c.appendChild(h('p', '', line + (Store.fresh ? ' · <b style="color:var(--gold)">שיא חדש!</b>' : ''))); Store.fresh = false;
     c.appendChild(h('p', 'learn', L.learn));
     const r = h('div', 'row');
