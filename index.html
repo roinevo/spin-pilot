@@ -866,7 +866,9 @@ function pilotLevel(cfg) {
         if (hist) for (let k = 0; k < 50; k++) { const c = PHYS.counts(P0r, 2000, Sim.rng), b = bins[Math.floor((c - 24) / 2)]; if (b) b[1]++; }
         if (good) idx++;
         if (idx >= cfg.targets.length) { const m = errs.reduce((a, b) => a + b, 0) / errs.length; Store.setBest(cfg.id, +m.toFixed(1), true);
-          Game.finish(m <= 6 ? 3 : m <= 12 ? 2 : 1, 'סטייה ממוצעת: ' + fmt(m, 1) + '° · ניסיונות: ' + tries); }
+          // reveal: the exact pulse for each target (axis phase and duration at 10 MHz)
+          const recipe = cfg.targets.map(t => { const d = Math.round(t.phi * 180 / Math.PI); return ({ 0: 'X', 90: 'Y', 180: '−X', 270: '−Y' }[d] || d + '°') + ' ' + fmt(t.th / (2 * Math.PI) * 1000 / RABI_MHZ, 0) + ' ns'; }).join(' · ');
+          Game.finish(m <= 6 ? 3 : m <= 12 ? 2 : 1, 'סטייה ממוצעת: ' + fmt(m, 1) + '° · ניסיונות: ' + tries + '<br><span dir="ltr" style="color:var(--dim);font-size:13.5px">' + recipe + '</span>'); }
         else this.show();
       }));
     },
