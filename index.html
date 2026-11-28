@@ -716,6 +716,8 @@ const UI = {
 
 /* ============================ GAME SHELL ============================== */
 const Game = {
+  // time since the last rendered frame (s): a release between two frames still counts at the moment of the release, not one frame late
+  sinceFrame() { return this.demo || this.paused || !this.frameT ? 0 : Math.max(0, Math.min(0.05, (performance.now() - this.frameT) / 1000)); },
   lvl: null, idx: -1, paused: true, timers: [], holdBtn: null, demo: false,
   after(sec, fn) { this.timers.push({ t: sec, fn }); },
   menu() {
@@ -846,7 +848,7 @@ function pilotLevel(cfg) {
     },
     down() { if (st !== 'aim') return; st = 'drive'; Sim.drive = { phi, on: true }; Snd.humStart(); View.clearTrail(); },
     up() {
-      if (st !== 'drive') return; st = 'judge'; Snd.humStop(); const dur = ang / (2 * Math.PI) * 1000 / RABI_MHZ; Sim.drive = { phi, on: false }; this.btn.disabled = true; tries++;
+      if (st !== 'drive') return; { const d = PILOT_RATE * Game.sinceFrame(); if (d > 0) { Sim.pulseStep(phi, d); ang += d; } } st = 'judge'; Snd.humStop(); const dur = ang / (2 * Math.PI) * 1000 / RABI_MHZ; Sim.drive = { phi, on: false }; this.btn.disabled = true; tries++;
       const err = PHYS.angleBetween(Sim.ens[0].s, Sim.target) * 180 / Math.PI, good = err <= 20;
       if (good) { View.burst(Sim.target, err <= 6 ? 60 : 25); errs.push(err); UI.msg(err <= 6 ? 'מדויק! סטייה ' + fmt(err, 0) + '°' : 'קרוב. סטייה ' + fmt(err, 0) + '°', err <= 6 ? 'var(--green)' : 'var(--gold)'); Snd.good(); }
       else { UI.msg('רחוק מהמטרה (' + fmt(err, 0) + '°). לנסות שוב', 'var(--red)'); Snd.bad(); }
@@ -1360,7 +1362,7 @@ LEVELS.push((() => {
     next() { let k; do { k = Math.floor(Math.random() * (360 / STEP)); } while (k === last); last = k; tgt = { phi: k * STEP * PI / 180, th: (40 + 120 * Math.random()) * PI / 180 }; Sim.target = PHYS.pulse([0, 0, 1], tgt.phi, tgt.th); },
     down() { if (st !== 'aim') return; st = 'drive'; started = true; ang = 0; Sim.drive = { phi, on: true }; Snd.humStart(); View.clearTrail(); },
     up() {
-      if (st !== 'drive') return; Snd.humStop(); Sim.drive = { phi, on: false };
+      if (st !== 'drive') return; { const d = RATE * Game.sinceFrame(); if (d > 0) Sim.pulseStep(phi, d); } Snd.humStop(); Sim.drive = { phi, on: false };
       const err = PHYS.angleBetween(Sim.ens[0].s, Sim.target) * 180 / PI;
       if (err <= 15) { const p = Math.round(100 - 4 * err) + 10 * Math.min(combo, 5); score += p; hits++; combo++; View.burst(Sim.target, 45); UI.msg('+' + p, err <= 6 ? 'var(--green)' : 'var(--gold)', 0.7); Snd.good(); this.next(); }
       else { combo = 0; UI.msg('החטאה: ' + fmt(err, 0) + '°', 'var(--red)', 0.7); Snd.bad(); }
@@ -1407,7 +1409,7 @@ LEVELS.push((() => {
   window.addEventListener('keyup', e => { if (e.code === 'Space' && Game.holdBtn) Game.holdBtn._up(); });
   if (args.l && LEVELS[+args.l - 1]) Game.start(+args.l - 1); else Game.menu();
   let last = performance.now();
-  (function frame(now) { UI.drawSeq(); const dt = Game.demo ? 1 / 30 : Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; for (let k = 0; k < (Game.demo ? Game.demoSteps : 1); k++) Game.update(dt); View.render(dt, Sim); requestAnimationFrame(frame); })(last);
+  (function frame(now) { Game.frameT = performance.now(); UI.drawSeq(); const dt = Game.demo ? 1 / 30 : Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; for (let k = 0; k < (Game.demo ? Game.demoSteps : 1); k++) Game.update(dt); View.render(dt, Sim); requestAnimationFrame(frame); })(last);
 })();
 
 </script>
