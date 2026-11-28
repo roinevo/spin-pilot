@@ -722,7 +722,7 @@ const Game = {
     const nextIdx = LEVELS.findIndex(L => !L.free && !Store.stars(L.id));
     LEVEL_NAMES.forEach((nm, i) => {
       const L = LEVELS[i];
-      const b = h('button', 'lvl', '<span class="st">' + (L ? (L.free ? '∞' : starStr(Store.stars(L.id))) : '') + '</span>' + (i + 1) + '. ' + nm[0] + '<small>' + (L ? nm[1] : 'בקרוב') + '</small>');
+      const b = h('button', 'lvl', '<span class="st">' + (L ? (L.free ? '∞' : starStr(Store.stars(L.id))) : '') + '</span>' + (i + 1) + '. ' + nm[0] + '<small>' + (L ? nm[1] : 'בקרוב') + (L && BEST_FMT[L.id] && Store.best(L.id) != null ? ' · <span style="color:var(--gold)">שיא: ' + BEST_FMT[L.id](Store.best(L.id)) + '</span>' : '') + '</small>');
       if (i === nextIdx) b.classList.add('next');
       if (!L) b.disabled = true; else b.onclick = () => { Snd.ensure(); Snd.tick(); Game.start(i); };
       g.appendChild(b);
@@ -790,6 +790,8 @@ const LEVEL_NAMES = [
   ['להפוך את הספין', 'פולס π'], ['לקו המשווה', 'פולס π/2 ופאזה'], ['רמזי', 'למדוד שדה מגנטי'], ['המניפה', 'T2* והד ספין'],
   ['לשרוד יותר', 'CPMG'], ['פולסים לא מושלמים', 'רצפים עמידים'], ['האזנה לגל נסתר', 'חישה קוונטית'], ['מעבדה חופשית', 'ארגז חול'], ['טיסת מבחן', 'בונוס: 60 שניות'],
 ];
+// how each level's stored best is shown in the menu
+const BEST_FMT = { flip: v => 'סטייה ' + v + '°', equator: v => 'סטייה ' + v + '°', ramsey: v => 'טעות ' + v + '%', fan: v => 'הד ' + v + '%', cpmg: v => v + ' פולסים', xy8: v => v + '%', race: v => v + ' נק׳' };
 const RABI_MHZ = 10;                     // Rabi frequency used for the labels: a pi pulse lasts 50 ns
 const PILOT_RATE = Math.PI / 2.2;        // on screen a pi pulse takes 2.2 s
 const SHOTS = 100000;                    // repetitions summed in one "measurement"
