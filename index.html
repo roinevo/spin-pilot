@@ -727,7 +727,7 @@ const Game = {
     c.appendChild(h('h1', '', 'טייס <span>הספין</span>'));
     c.appendChild(h('p', '', 'לשלוט בספין אחד בתוך יהלום: לסובב, להקשיב, למדוד.'));
     const tot = LEVELS.reduce((a, L) => a + (L.free ? 0 : Store.stars(L.id)), 0), max = 3 * LEVELS.filter(L => !L.free).length;
-    if (tot) c.appendChild(h('p', 'dim', '<span style="color:var(--gold)">★ ' + tot + ' / ' + max + '</span>' + (tot === max ? ' · כל הכוכבים. טיסה מושלמת!' : '')));
+    if (tot) c.appendChild(h('p', 'dim', '<span style="color:var(--gold)">★ ' + tot + ' / ' + max + '</span>' + (tot === max ? ' · כל הכוכבים. טיסה מושלמת!' : LEVELS.every(L => L.free || L.id === 'race' || Store.stars(L.id) > 0) ? ' · רישיון טיסה: כל השלבים הושלמו' : '')));
     const g = h('div', 'lvls');
     const nextIdx = LEVELS.findIndex(L => !L.free && !Store.stars(L.id));
     LEVEL_NAMES.forEach((nm, i) => {
