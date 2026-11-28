@@ -521,9 +521,14 @@ const View = (() => {
       spVel[i].set(q * Math.cos(t), u, q * Math.sin(t)).multiplyScalar(0.3 + Math.random() * 0.9); spLife[i] = 0.7 + 0.5 * Math.random(); pa[i*3] = p.x; pa[i*3+1] = p.y; pa[i*3+2] = p.z; } };
   V.setView = (a, e) => { az = a; el = e; };
 
+  let slowN = 0, lastT = 0;
   V.render = function (dt, S) {
     if (!V.ok) return;
     clock += dt;
+    // adaptive quality: if real frames stay slower than ~28 fps for a while, drop to pixel ratio 1 (weak phones)
+    { const now = performance.now(), real = now - lastT; lastT = now;
+      if (real > 36 && real < 400) slowN++; else slowN = Math.max(0, slowN - 1);
+      if (slowN > 40 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); W = 0; slowN = 0; console.log('[info] pixel ratio lowered for speed'); } }
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (w !== W || h !== H) { W = w; H = h; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
     dist = 4.9 / Math.min(1, (w / h) * 1.05);
