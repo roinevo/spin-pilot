@@ -731,6 +731,11 @@ const Game = {
     if (this.lvl && !this.finished) { const r = h('div', 'row'); r.appendChild(UI.btn('להמשיך בשלב ' + (this.idx + 1), '', () => { UI.hide(); this.paused = false; })); c.appendChild(r); }
     const d = h('details', 'about', '<summary>מה זה מרכז NV?</summary><p>פגם זעיר ביהלום: אטום חנקן (N) ולידו מקום ריק (V). לאלקטרונים שלו יש ספין, שאפשר לאתחל ולקרוא באור, ולסובב במיקרוגל, אפילו בטמפרטורת החדר.</p><p>לייזר ירוק מאיר, והפגם זוהר באדום. במצב ' + K0 + ' הוא זוהר חזק, במצב ' + K1 + ' בערך 30% פחות. כך קוראים את הספין.</p><p dir="ltr" style="text-align:left">D = 2.87 GHz · γ = 28 GHz/T · T2* ≈ 1–5 µs · T2 ≈ 100–500 µs</p>');
     c.appendChild(d);
+    c.appendChild(h('details', 'about', '<summary>לפיזיקאים: מה המודל</summary>'
+      + '<p>מערכת שתי רמות, ' + K0 + ' ו-' + K1 + ', במערכת המסתובבת בתדר המיקרוגל. פולס בפאזה φ מסובב סביב הציר <span dir="ltr">(cos φ, sin φ, 0)</span> לפי כלל יד ימין: π/2 סביב X לוקח את <span dir="ltr">+z</span> אל <span dir="ltr">−y</span>.</p>'
+      + '<p>הפולסים מיידיים, חוץ מהאפשרות של תדר ראבי סופי במעבדה החופשית. הרעש: היסט תדר גאוסי קפוא (T2*) או תהליך אורנשטיין־אולנבק איטי.</p>'
+      + '<p>קריאה: 0.03 פוטונים לחזרה, ניגודיות 30%, רעש פואסון. הגרעין בשלב 7 מקורב כשדה AC קלאסי עם פאזה אקראית.</p>'
+      + '<p>הזמנים ביחידות אמיתיות. בשלב 5 הם מכווצים, וזה כתוב שם. <a href="#test" onclick="setTimeout(()=>location.reload(),50)" style="color:var(--cyan)">להריץ את בדיקות הפיזיקה</a></p>'));
     const done = LEVELS.filter(L => !L.free && Store.stars(L.id) > 0 && L.learn);
     if (done.length) c.appendChild(h('details', 'about', '<summary>המחברת: מה למדנו עד עכשיו (' + done.length + ')</summary>' + done.map(L => '<p><b style="color:var(--gold)">' + L.name + '.</b> ' + L.learn + '</p>').join('')));
     c.appendChild(h('p', 'dim', 'אפשר לגרור את הכדור כדי לסובב את המבט.'));
