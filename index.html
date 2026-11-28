@@ -1241,8 +1241,11 @@ LEVELS.push((() => {
       if (busy) return; if (mark == null) { UI.msg('קודם לסרוק ולסמן את השקע', 'var(--gold)'); Snd.bad(); return; }
       if (NUCLEI[i] !== hidden) { wrong++; const near = Math.abs(0.5 / mark - hidden.f) / hidden.f < 0.08 || Math.abs(1.5 / mark - hidden.f) / hidden.f < 0.08;
         UI.msg('לא ' + NUCLEI[i].name + '. ' + (near ? 'קרוב: זום ויותר פולסים יפרידו' : 'לבדוק שוב את התדר'), 'var(--red)', 2.4); Snd.bad(); return; }
-      named.push(hidden.name); UI.msg('נכון: ' + hidden.name + ', ' + fmt(hidden.f, 3) + ' MHz', 'var(--green)', 1.8); Snd.good(); r++; busy = true;
-      Game.after(1.6, () => { busy = false; if (r >= 3) Game.finish(Math.max(1, 3 - wrong), 'זוהו: ' + named.join(', ') + ' · טעויות: ' + wrong); else this.round(); });
+      named.push(hidden.name); UI.msg('נכון: ' + hidden.name + ', ' + fmt(hidden.f, 3) + ' MHz', 'var(--green)', 2.4); Snd.good(); r++; busy = true;
+      // reveal: full view with the expected dip position of every candidate (green = the one that was hiding, dashed = its third harmonic)
+      zoom = false; this.axis(X0, X1); this.items(); for (const n of NUCLEI) plot.items.push({ type: 'v', x: 0.5 / n.f, color: n === hidden ? '#3dff8a' : '#55657f', lw: n === hidden ? 2 : 1 });
+      plot.items.push({ type: 'v', x: 1.5 / hidden.f, color: '#3dff8a88', dash: [3, 3] });
+      Game.after(2.4, () => { busy = false; if (r >= 3) Game.finish(Math.max(1, 3 - wrong), 'זוהו: ' + named.join(', ') + ' · טעויות: ' + wrong); else this.round(); });
     },
     update() { plot.draw(); },
     demo() { N = 32; this.paint(); this.scan(); Game.after(2.6, () => { mark = 0.5 / hidden.f; this.showMark(); }); },
