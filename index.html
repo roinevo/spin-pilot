@@ -1063,7 +1063,7 @@ LEVELS.push((() => {
 /* ---- level 5: CPMG against slowly drifting (Ornstein-Uhlenbeck) noise ---- */
 LEVELS.push((() => {
   const ROUNDS = [{ T: 12, min: 2 }, { T: 40, min: 8 }, { T: 100, min: 31 }], THR = 0.8, NP = 48, NENS = 150;
-  let env, r, N, busy, used, pts, plot, runs, trace = [], live = false;
+  let env, r, N, busy, used, pts, plot, runs, trace = [], live = false, reveal = false;
   const coh = (n, T) => PHYS.ddCoherence(PHYS.piTimes(n, T), T, env, 1600);
   const L = {
     id: 'cpmg', name: 'לשרוד יותר', sub: 'CPMG',
@@ -1085,7 +1085,7 @@ LEVELS.push((() => {
     axes() { Object.assign(plot.o, { x0: -1, x1: NP + 1, xt: [0, 8, 16, 24, 32, 40, 48], xlab: 'N פולסים', ylab: 'קוהרנטיות בסוף' }); plot.items = [{ type: 'h', y: THR, color: '#3dff8a', lw: 1.5 }, { type: 'pts', data: pts, color: '#5cd6ff', r: 3.5 }]; },
     setN(v) { if (busy) { this.sl.value = N; return; } N = v; this.sl.value = v; UI.set('kv-n', 'N = ' + v); },
     round() {
-      const T = ROUNDS[r].T; pts.length = 0; this.finalC = null; live = false; this.axes(); Sim.reset(env, NENS, [0, 0, 1], true); Sim.hideTrail = true;
+      const T = ROUNDS[r].T; pts.length = 0; this.finalC = null; live = false; reveal = false; this.axes(); Sim.reset(env, NENS, [0, 0, 1], true); Sim.hideTrail = true;
       this.goal.innerHTML = ltrFix('<b>סיבוב ' + (r + 1) + '/3:</b> לפחות 80% אחרי <b>' + T + ' µs</b>, במינימום פולסים.');
       [...this.dots.children].forEach((d, i) => d.className = i < r ? 'ok' : i === r ? 'cur' : '');
     },
@@ -1095,8 +1095,9 @@ LEVELS.push((() => {
       plot.items = [{ type: 'h', y: THR, color: '#3dff8a', lw: 1.5 }, { type: 'line', data: trace, color: '#5cd6ff', lw: 1.6 }];
       Sim.reset(env, NENS, [0, 0, 1], true); Sim.hideTrail = true; Sim.visRate = Math.max(7, (n + 0.5) * PI / 1.3); Sim.speed = T / 2.6;
       Sim.play([PHYS.P(PHYS.X, PI / 2), ...PHYS.ddSeq(n, T, [PHYS.Y])], () => {
-        const c = coh(n, T); pts.push([n, c]); busy = false; this.bRun.disabled = false; this.finalC = c; trace.push([T, c]); live = false; Game.after(1.1, () => { if (!live) this.axes(); });
-        if (c >= THR) { used[r] = n; UI.msg('נשארו ' + fmt(c * 100, 0) + '% עם ' + n + ' פולסים' + (n > ROUNDS[r].min * 1.3 ? '. אפשר גם בפחות' : n === ROUNDS[r].min ? '. המינימום!' : ''), 'var(--green)', 1.8); Snd.good(); r++; busy = true;
+        const c = coh(n, T); pts.push([n, c]); busy = false; this.bRun.disabled = false; this.finalC = c; trace.push([T, c]); live = false; Game.after(1.1, () => { if (!live && !reveal) this.axes(); });
+        if (c >= THR) { used[r] = n; reveal = true; this.axes();      // reveal: the exact coherence for every N at this time
+          { const cur = []; for (let k = 0; k <= NP; k++) cur.push([k, coh(k, T)]); plot.items.splice(1, 0, { type: 'line', data: cur, color: '#3dff8a99', lw: 1.4 }); } UI.msg('נשארו ' + fmt(c * 100, 0) + '% עם ' + n + ' פולסים' + (n > ROUNDS[r].min * 1.3 ? '. אפשר גם בפחות' : n === ROUNDS[r].min ? '. המינימום!' : ''), 'var(--green)', 1.8); Snd.good(); r++; busy = true;
           Game.after(1.7, () => { busy = false; if (r >= ROUNDS.length) this.done(); else this.round(); }); }
         else { UI.msg('נשארו רק ' + fmt(c * 100, 0) + '%. צריך יותר פולסים', 'var(--red)', 1.8); Snd.bad(); }
       });
