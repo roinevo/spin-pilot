@@ -94,6 +94,7 @@ canvas.plot{width:100%;height:140px;display:block;border-radius:10px;background:
 .tc.px{border-color:#7a5a1f;color:var(--gold)} .tc.py{border-color:#2b6f8a;color:var(--cyan)} .tc.tw{border-style:dashed;color:var(--dim);background:transparent}
 details.about{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:#0a1120}
 details.about summary{cursor:pointer;color:var(--cyan);font-size:14px;font-weight:600}
+#panel details.about{padding:4px 8px} #panel details.about summary{font-size:12.5px;font-weight:400;color:var(--dim)}
 details.about p{font-size:13.5px;margin:6px 0;color:#b9c6da}
 /* overlay */
 #overlay{position:fixed;inset:0;background:#03050acc;backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center;
@@ -1189,7 +1190,7 @@ LEVELS.push((() => {
       this.bScan = UI.btn('סריקה', 'go', () => this.scan()); this.bZoom = UI.btn('זום לסימון', '', () => this.setZoom(!zoom)); UI.row(this.bScan, this.bZoom);
       this.nb = NUCLEI.map((n, i) => { const c = h('button', 'chip', n.name + '<br><small style="font-weight:400;color:var(--dim)">' + fmt(n.f, 3) + '</small>'); c.style.minHeight = '46px'; c.style.lineHeight = '1.15'; c.onclick = () => this.guess(i); return c; });
       const r2 = UI.row(...this.nb); r2.style.direction = 'ltr';
-      UI.add(h('p', 'sub', 'מי הגרעין? מתחת לכל שם: תדר לרמור ב-MHz, בשדה של ' + B0_MT + ' mT. שקע מופיע גם ב-τ = 3/(2f). הגרעין מקורב כאן כשדה AC קלאסי עם פאזה אקראית.'));
+      UI.add(h('details', 'about', '<summary>מי הגרעין? מתחת לכל שם: תדר לרמור ב-MHz</summary><p>השדה: ' + B0_MT + ' mT. שקע מופיע גם ב-τ = 3/(2f). הגרעין מקורב כאן כשדה AC קלאסי עם פאזה אקראית.</p>')).style.marginTop = '4px';
       View.setView(0.62, 0.62); this.paint(); this.round();
     },
     paint() { this.nch.forEach(c => c.classList.toggle('sel', c._n === N)); },
