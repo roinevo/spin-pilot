@@ -805,11 +805,11 @@ const SHOTS = 100000;                    // repetitions summed in one "measureme
 
 /* ---- levels 1+2: hold the microwave on, release on the target ---- */
 function pilotLevel(cfg) {
-  let idx, st, ang, errs, phi, tries, demoHold, strip, stripPts, idle = 0;
+  let idx, st, ang, errs, phi, tries, demoHold, strip, stripPts, idle = 0, hist = null, bins = [];
   const tgtVec = t => PHYS.pulse([0, 0, 1], t.phi, t.th);
   const L = Object.assign({
     start() {
-      Sim.reset(PHYS.env(), 1, [0, 0, 1]); idx = 0; st = 'aim'; ang = 0; errs = []; phi = cfg.phi0 || 0; tries = 0; demoHold = false; idle = 0;
+      Sim.reset(PHYS.env(), 1, [0, 0, 1]); idx = 0; st = 'aim'; ang = 0; errs = []; phi = cfg.phi0 || 0; tries = 0; demoHold = false; idle = 0; hist = null;
       UI.meter('p0', 'סיכוי ל-' + K0 + ' (בהיר)', 'var(--pink)'); UI.meter('ph', 'פוטונים שנספרו', 'var(--red)');
       this.goal = UI.add(h('p', 'goal'));
       this.dots = UI.add(h('div', 'dots', cfg.targets.map(() => '<i></i>').join('')));
@@ -824,7 +824,11 @@ function pilotLevel(cfg) {
       UI.kv('משך הפולס', 'kv-dur');
       if (cfg.strip) {   // every readout becomes a point: the player's own attempts trace out a Rabi oscillation
         strip = Plot({ x0: 0, x1: 160, y0: 1900, y1: 3200, xt: [0, 25, 50, 75, 100, 125, 150], yt: [[2100, 'כהה'], [3000, 'בהיר']], xlab: 'משך הפולס, ב-ns', ylab: 'פוטונים בכל מדידה (' + SHOTS.toLocaleString('en') + ' חזרות)', h: 112 }); stripPts = [];
-        strip.items = [{ type: 'pts', data: stripPts, color: '#ffd166', r: 3.4 }]; UI.add(strip.cv); }
+        strip.items = [{ type: 'pts', data: stripPts, color: '#ffd166', r: 3.4 }]; UI.add(strip.cv);
+        // histogram of short chunks (2,000 repetitions each): bright and dark overlap, which is why one measurement needs many repetitions
+        hist = Plot({ x0: 24, x1: 84, y0: 0, y1: 1, xt: [[42, 'כהה 42'], [60, 'בהיר 60']], yt: [], xlab: 'פוטונים ב-2,000 חזרות: היסטוגרמה של כל המדידות', ylab: '', h: 78 }); bins = [];
+        for (let k = 24; k < 84; k += 2) bins.push([k, 0]);
+        hist.items = [{ type: 'bars', data: bins, w: 2, color: '#ff4d8d' }, { type: 'v', x: 42, color: '#6f7fb5' }, { type: 'v', x: 60, color: '#ffb3cc' }]; UI.add(hist.cv); }
       UI.add(h('p', 'sub', 'תדר ראבי ' + RABI_MHZ + ' MHz: פולס π נמשך 50 ns. כאן בהילוך איטי, שנייה אחת ≈ ' + fmt(50 / 2.2, 0) + ' ns.'));
       this.setPhi = setPhi; setPhi(phi * 180 / Math.PI); this.show();
     },
@@ -840,8 +844,9 @@ function pilotLevel(cfg) {
       const err = PHYS.angleBetween(Sim.ens[0].s, Sim.target) * 180 / Math.PI, good = err <= 20;
       if (good) { View.burst(Sim.target, err <= 6 ? 60 : 25); errs.push(err); UI.msg(err <= 6 ? 'מדויק! סטייה ' + fmt(err, 0) + '°' : 'קרוב. סטייה ' + fmt(err, 0) + '°', err <= 6 ? 'var(--green)' : 'var(--gold)'); Snd.good(); }
       else { UI.msg('רחוק מהמטרה (' + fmt(err, 0) + '°). לנסות שוב', 'var(--red)'); Snd.bad(); }
-      Game.after(0.7, () => Game.readout(SHOTS, n => {
+      Game.after(0.7, () => Game.readout(SHOTS, (n, P0r) => {
         if (strip) stripPts.push([dur, n]);
+        if (hist) for (let k = 0; k < 50; k++) { const c = PHYS.counts(P0r, 2000, Sim.rng), b = bins[Math.floor((c - 24) / 2)]; if (b) b[1]++; }
         if (good) idx++;
         if (idx >= cfg.targets.length) { const m = errs.reduce((a, b) => a + b, 0) / errs.length; Store.setBest(cfg.id, +m.toFixed(1), true);
           Game.finish(m <= 6 ? 3 : m <= 12 ? 2 : 1, 'סטייה ממוצעת: ' + fmt(m, 1) + '° · ניסיונות: ' + tries); }
@@ -856,7 +861,7 @@ function pilotLevel(cfg) {
         if (ang > 6 * Math.PI) this.btn._up();
       }
       if (st === 'aim' && !tries) { idle += dt; if (idle > 7) { idle = -8; UI.msg('להחזיק את הכפתור הצהוב, ולשחרר על העיגול הירוק', 'var(--gold)', 3); } }
-      const P0 = PHYS.p0(Sim.mean()); UI.setMeter('p0', fmt(P0, 2), P0); if (strip) strip.draw();
+      const P0 = PHYS.p0(Sim.mean()); UI.setMeter('p0', fmt(P0, 2), P0); if (strip) strip.draw(); if (hist && cfg.strip) hist.draw();
     },
     demo() { if (cfg.axis) this.setPhi(cfg.targets[0].phi * 180 / Math.PI); st = 'drive'; Sim.drive = { phi, on: true }; demoHold = true; },
     nudge(d) { if (cfg.axis) this.setPhi(((Math.round(phi * 180 / Math.PI) + 5 * d) % 360 + 360) % 360); },
@@ -904,6 +909,7 @@ function Plot(o) {
       if (it.type === 'curve') { const n = it.n || 240; g.beginPath(); for (let i = 0; i <= n; i++) { const x = o.x0 + (o.x1 - o.x0) * i / n, y = it.fn(x); if (i) g.lineTo(X(x), Y(y)); else g.moveTo(X(x), Y(y)); } g.stroke(); }
       else if (it.type === 'line') { g.beginPath(); it.data.forEach((p, i) => { if (i) g.lineTo(X(p[0]), Y(p[1])); else g.moveTo(X(p[0]), Y(p[1])); }); g.stroke(); }
       else if (it.type === 'pts') { for (const p of it.data) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), it.r || 2.6, 0, 6.2832); g.fill(); } }
+      else if (it.type === 'bars') { const mx = Math.max(1, ...it.data.map(p => p[1])); for (const p of it.data) { if (!p[1]) continue; const x0 = X(p[0]), x1 = X(p[0] + it.w), y = Y(o.y0 + (o.y1 - o.y0) * 0.95 * p[1] / mx); g.fillRect(x0 + 0.5, y, Math.max(1, x1 - x0 - 1), Y(o.y0) - y); } }
       else if (it.type === 'h') { g.beginPath(); g.moveTo(L, Y(it.y)); g.lineTo(w - R, Y(it.y)); g.stroke(); }
       else if (it.type === 'v') { g.beginPath(); g.moveTo(X(it.x), T - 4); g.lineTo(X(it.x), hh - Bm); g.stroke(); }
     }
