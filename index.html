@@ -544,7 +544,7 @@ const View = (() => {
     const mv = PHYS.meanVec(S.ens), L = PHYS.len(mv);
     arrow.visible = !S.hideArrow;
     if (L > 1e-4) arrow.quaternion.setFromUnitVectors(UP, B(mv).normalize());
-    const Ls = Math.max(L, 0.02), hl = Math.min(0.16, Ls * 0.6);
+    const Ls = Math.max(S.showEns ? PHYS.unbiasedLen(L, S.ens.length) : L, 0.02), hl = Math.min(0.16, Ls * 0.6);      // arrow length = the same corrected coherence the meters show
     shaft.scale.set(1, Math.max(Ls - hl, 0.001), 1); head.position.y = Ls; head.scale.setScalar(hl / 0.16);
     tipGlow.position.y = Ls;
     const zz = (mv[2] / (L || 1) + 1) / 2;
