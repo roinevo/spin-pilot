@@ -738,7 +738,7 @@ const Game = {
       + '<p>הזמנים ביחידות אמיתיות. בשלב 5 הם מכווצים, וזה כתוב שם. <a href="#test" onclick="setTimeout(()=>location.reload(),50)" style="color:var(--cyan)">להריץ את בדיקות הפיזיקה</a></p>'));
     const done = LEVELS.filter(L => !L.free && Store.stars(L.id) > 0 && L.learn);
     if (done.length) c.appendChild(h('details', 'about', '<summary>המחברת: מה למדנו עד עכשיו (' + done.length + ')</summary>' + done.map(L => '<p><b style="color:var(--gold)">' + L.name + '.</b> ' + L.learn + '</p>').join('')));
-    c.appendChild(h('p', 'dim', 'אפשר לגרור את הכדור כדי לסובב את המבט.'));
+    c.appendChild(h('p', 'dim', 'אפשר לגרור את הכדור כדי לסובב את המבט. במקלדת: רווח = להחזיק, חיצים = פאזה, Enter = להריץ.'));
     UI.show(c);
   },
   start(i) {
@@ -852,6 +852,7 @@ function pilotLevel(cfg) {
       const P0 = PHYS.p0(Sim.mean()); UI.setMeter('p0', fmt(P0, 2), P0); if (strip) strip.draw();
     },
     demo() { if (cfg.axis) this.setPhi(cfg.targets[0].phi * 180 / Math.PI); st = 'drive'; Sim.drive = { phi, on: true }; demoHold = true; },
+    nudge(d) { if (cfg.axis) this.setPhi(((Math.round(phi * 180 / Math.PI) + 5 * d) % 360 + 360) % 360); },
     auto() { if (st === 'aim') { if (cfg.axis) this.setPhi(Math.round(cfg.targets[idx].phi * 180 / Math.PI)); this.btn._down(); } else if (st === 'drive' && ang >= cfg.targets[idx].th - 0.04) this.btn._up(); },
     stop() { Snd.humStop(); },
   }, cfg);
@@ -1352,6 +1353,7 @@ LEVELS.push((() => {
     },
     over() { if (st === 'drive') { Snd.humStop(); } st = 'over'; this.btn.disabled = true; Store.setBest(this.id, score);
       Game.finish(score >= 1000 ? 3 : score >= 500 ? 2 : 1, 'ניקוד: ' + score + ' · פגיעות: ' + hits + ' · שיא: ' + Store.best(this.id)); },
+    nudge(d) { this.setPhi(((Math.round(phi * 180 / PI) + STEP * d) % 360 + 360) % 360); },
     demo() { this.setPhi(Math.round(tgt.phi * 180 / PI)); },
     auto() { if (st === 'aim') { this.setPhi(Math.round(tgt.phi * 180 / PI)); this.btn._down(); } else if (st === 'drive' && ang >= tgt.th - 0.05) this.btn._up(); },
     stop() { Snd.humStop(); },
@@ -1377,6 +1379,11 @@ LEVELS.push((() => {
   Game.demo = !!args.demo || !!args.play; Game.demoSteps = +args.demo || (args.play ? 20 : 6); Game.auto = !!args.play; Game.freeze = +args.freeze || 0; if (args.play) args.l = args.play;   // #play=N : the level plays itself to the end (integration test)   // #l=N&demo=K : scripted run, K sim steps per frame (for headless screenshots)
   window.addEventListener('keydown', e => { if (e.code !== 'Space' || Game.paused) return; if (Game.holdBtn) { e.preventDefault(); if (!e.repeat) Game.holdBtn._down(); } else if (Game.lvl && Game.lvl.space) { e.preventDefault(); if (!e.repeat) Game.lvl.space(); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (Game.holdBtn) Game.holdBtn._up(); Snd.humStop(); } });
+  // desktop keys: Enter = the green action button (or the card's button), arrows = microwave phase
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Enter') { const b = document.querySelector(Game.paused ? '#overlay .btn.go' : '#panel .btn.go:not(:disabled)'); if (b && document.activeElement !== b) { e.preventDefault(); b.click(); } }
+    else if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && !Game.paused && Game.lvl && Game.lvl.nudge && e.target.tagName !== 'INPUT') { e.preventDefault(); Game.lvl.nudge(e.code === 'ArrowRight' ? 1 : -1); }
+  });
   window.addEventListener('keyup', e => { if (e.code === 'Space' && Game.holdBtn) Game.holdBtn._up(); });
   if (args.l && LEVELS[+args.l - 1]) Game.start(+args.l - 1); else Game.menu();
   let last = performance.now();
