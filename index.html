@@ -52,6 +52,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overflow:hi
 .meter .bar i{display:block;height:100%;width:0;border-radius:3px}
 #seq{top:54px;inset-inline:10px;width:calc(100% - 20px);height:34px;opacity:0;transition:opacity .3s}
 #seq.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.stars b,.btn.big{animation:none!important}}
 #hud-msg{top:92px;inset-inline:0;text-align:center;font-size:17px;font-weight:700;opacity:0;transition:opacity .25s;
   text-shadow:0 0 14px #000,0 0 4px #000}
 #hud-msg.on{opacity:1}
@@ -1120,9 +1121,10 @@ LEVELS.push((() => {
       this.bRun = UI.btn('להריץ', 'go', () => this.run()); this.bEnd = UI.btn('לסיים', '', () => this.end()); this.bEnd.style.display = 'none';
       UI.row(this.bRun, this.bEnd);
       this.res = UI.add(h('p', 'sub', ''));
-      View.setView(0.62, 0.62); this.paint(); fresh();
+      View.setView(0.62, 0.62); fresh(); this.paint();
     },
-    paint() { chips.forEach((c, i) => { c.textContent = NAMES[block[i]]; c.style.color = block[i] % 2 ? 'var(--cyan)' : 'var(--gold)'; c.style.borderColor = block[i] % 2 ? '#2b6f8a' : '#7a5a1f'; }); },
+    paint() { if (!busy) { Sim.diagram = seqOf(); Sim.dprog = 0; }      // the strip above the sphere previews the whole 48-pulse train
+      chips.forEach((c, i) => { c.textContent = NAMES[block[i]]; c.style.color = block[i] % 2 ? 'var(--cyan)' : 'var(--gold)'; c.style.borderColor = block[i] % 2 ? '#2b6f8a' : '#7a5a1f'; }); },
     run() {
       if (busy) return; busy = true; this.bRun.disabled = true; runs++; fresh();
       Sim.visRate = 48 * PI / 2.6; Sim.speed = 48 * TAU_US / 2.4;
